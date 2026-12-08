@@ -24,7 +24,7 @@ jobs:
       - name: Setup Zig
         uses: goto-bus-stop/setup-zig@v2
         with:
-          version: 0.15.2
+          version: 0.17.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -34,11 +34,14 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Build the pinned OpenRPC specification
+        working-directory: execution-apis
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:spec
+
       - name: Generate types from OpenRPC spec
         run: zig build generate
-
-      - name: Build TypeScript
-        run: bun run build:ts
 
       - name: Run Zig tests
         run: zig build test
@@ -46,16 +49,11 @@ jobs:
       - name: Run TypeScript tests
         run: bun test
 
-      - name: Check generated files
+      - name: Check generated entry points
         run: |
-          if [ ! -d "dist" ]; then
-            echo "Error: dist directory not created"
-            exit 1
-          fi
-          if [ ! -f "dist/index.js" ]; then
-            echo "Error: dist/index.js not created"
-            exit 1
-          fi
+          test -f src/index.js
+          test -f src/JsonRpc.js
+          test -f src/JsonRpc.zig
 
   publish:
     needs: build
@@ -75,7 +73,7 @@ jobs:
       - name: Setup Zig
         uses: goto-bus-stop/setup-zig@v2
         with:
-          version: 0.15.2
+          version: 0.17.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -85,11 +83,14 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Build the pinned OpenRPC specification
+        working-directory: execution-apis
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:spec
+
       - name: Generate types from OpenRPC spec
         run: zig build generate
-
-      - name: Build TypeScript
-        run: bun run build:ts
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

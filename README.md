@@ -22,16 +22,18 @@ bun add @tevm/json-rpc
 
 ## Build from Source
 
+Install Zig 0.17.1 and Bun, and check out the pinned `execution-apis` submodule.
+
 ```bash
-# Install dependencies
+# Install dependencies and generate execution-apis/openrpc.json
 bun install
+(cd execution-apis && bun install --frozen-lockfile --ignore-scripts && bun run build:spec)
 
 # Generate types from OpenRPC spec and build everything
 zig build generate && zig build
 
 # Or step by step:
 zig build generate    # Generate type definitions
-zig build build-ts    # Build TypeScript only
 zig build test        # Run all tests (Zig + TypeScript)
 zig build clean       # Clean generated code (preserves src/types/)
 ```

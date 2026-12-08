@@ -30,7 +30,7 @@ test "Address - invalid hex" {
 }
 
 test "Address - JSON serialization" {
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -54,7 +54,7 @@ test "Hash - invalid length" {
 }
 
 test "Hash - JSON serialization" {
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -94,7 +94,7 @@ test "Quantity - no leading zeros" {
 }
 
 test "Quantity - JSON serialization" {
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -119,7 +119,7 @@ test "BlockTag - invalid tag" {
 }
 
 test "BlockTag - JSON serialization" {
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -132,7 +132,7 @@ test "BlockTag - JSON serialization" {
 
 test "BlockSpec - number variant" {
     const spec = types.BlockSpec{ .number = .{ .value = 42 } };
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -144,7 +144,7 @@ test "BlockSpec - number variant" {
 
 test "BlockSpec - tag variant" {
     const spec = types.BlockSpec{ .tag = .latest };
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -157,7 +157,7 @@ test "BlockSpec - tag variant" {
 test "BlockSpec - hash variant" {
     const hash = try types.Hash.fromString("0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef");
     const spec = types.BlockSpec{ .hash = hash };
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -174,7 +174,7 @@ test "eth_getBalance - Params JSON serialization" {
         .block = .{ .tag = .latest },
     };
 
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -187,7 +187,7 @@ test "eth_getBalance - Params JSON serialization" {
 test "eth_getBalance - Result JSON serialization" {
     const result = eth.GetBalance.Result{ .value = .{ .value = 1000000000000000000 } };
 
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 
@@ -200,7 +200,7 @@ test "eth_getBalance - Result JSON serialization" {
 test "eth_blockNumber - empty Params JSON serialization" {
     const params = eth.BlockNumber.Params{};
 
-    var out: std.io.Writer.Allocating = .init(testing.allocator);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     const writer = &out.writer;
 

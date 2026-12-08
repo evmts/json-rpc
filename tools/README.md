@@ -64,8 +64,10 @@ zig build clean && zig build generate
 ### 1. Parse OpenRPC Specification
 
 ```zig
-const spec_file = try std.fs.cwd().openFile("execution-apis/openrpc.json", .{});
-const spec_content = try spec_file.readToEndAlloc(allocator, 100 * 1024 * 1024);
+const spec_content = try std.Io.Dir.cwd().readFileAlloc(
+    io, "execution-apis/openrpc.json", allocator, .limited(100 * 1024 * 1024),
+);
+defer allocator.free(spec_content);
 const parsed = try std.json.parseFromSlice(std.json.Value, allocator, spec_content, .{});
 const methods = parsed.value.object.get("methods").?.array;
 ```
@@ -254,39 +256,11 @@ Bundlers can eliminate unused methods, reducing bundle size.
 - **Zig**: All types resolve at compile time
 - **TypeScript**: Brand types disappear after compilation (no runtime cost)
 
-## Zig 0.15.2 Specifics
+## Zig 0.17.1
 
-This project uses **Zig 0.15.2**, which has API differences from earlier versions:
-
-### Key API Patterns
-
-**JSON Parsing:**
-```zig
-const parsed = try std.json.parseFromSlice(std.json.Value, allocator, content, .{});
-defer parsed.deinit();
-const root = parsed.value;
-```
-
-**JSON Writing:**
-```zig
-const json_str = try std.json.Stringify.valueAlloc(allocator, value, .{});
-defer allocator.free(json_str);
-```
-
-**File I/O:**
-```zig
-// In-memory output
-var output: std.ArrayListUnmanaged(u8) = .{};
-defer output.deinit(allocator);
-const writer = output.writer(allocator);
-try writer.writeAll("text");
-```
-
-**ArrayList Initialization:**
-```zig
-var list: std.ArrayList(T) = .empty;  // For hashmaps
-defer list.deinit(allocator);
-```
+The tools receive `std.process.Init` from the runtime. They use `init.io`
+for file operations, `init.gpa` for allocations, and buffered
+`std.Io.Writer` interfaces for generated files.
 
 ## Output Structure
 
@@ -358,5 +332,5 @@ zig build test
 
 - [Ethereum Execution API Specification](https://github.com/ethereum/execution-apis)
 - [OpenRPC Specification](https://spec.open-rpc.org/)
-- [Zig 0.15.2 Documentation](https://ziglang.org/documentation/0.15.2/)
+- [Zig 0.17.1 Documentation](https://ziglang.org/documentation/0.17.1/)
 - [JSON-RPC 2.0 Specification](https://www.jsonrpc.org/specification)
