@@ -1,0 +1,17 @@
+{
+ "zig": "0.17.1",
+ "address": "0x7dcd17433742f4c0ca53122ab541d0ba67fc27df",
+ "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0x7dcd17433742f4c0ca53122ab541d0ba67fc27df\",\"latest\"]}",
+ "fixture_request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0x7dcd17433742f4c0ca53122ab541d0ba67fc27df\",\"latest\"]}",
+ "request_bytes": 115,
+ "blockhash_request_matches": true,
+ "fixture_reply": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x56\"}",
+ "decoded": "86 wei",
+ "short_address_error": "error: InvalidAddressLength",
+ "result_parse_compiles": false,
+ "result_parse_notes": [
+  "'error.InvalidQuantityLength' not a member of destination error set",
+  "'error.MissingHexPrefix' not a member of destination error set",
+  "'error.InvalidHexCharacter' not a member of destination error set"
+ ]
+}
