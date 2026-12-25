@@ -240,3 +240,109 @@ test "JSON roundtrip - Quantity" {
     const value = try types.Quantity.fromString(json_str[1 .. json_str.len - 1]); // Remove quotes
     try testing.expectEqual(@as(u256, 42), value.value);
 }
+
+test "Quantity - encodes minimal hex at digit boundaries up to u256 max" {
+    const max = "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+    const cases = [_]struct { value: u256, hex: []const u8 }{
+        .{ .value = 0, .hex = "0x0" },
+        .{ .value = 1, .hex = "0x1" },
+        .{ .value = 15, .hex = "0xf" },
+        .{ .value = 16, .hex = "0x10" },
+        .{ .value = 255, .hex = "0xff" },
+        .{ .value = 256, .hex = "0x100" },
+        .{ .value = 1 << 64, .hex = "0x10000000000000000" },
+        .{ .value = std.math.maxInt(u256), .hex = max },
+    };
+
+    for (cases) |case| {
+        const qty = types.Quantity{ .value = case.value };
+
+        const str = try qty.toString(testing.allocator);
+        defer testing.allocator.free(str);
+        try testing.expectEqualStrings(case.hex, str);
+
+        // jsonStringify has its own fixed-size encoder, so check it separately.
+        const json = try std.json.Stringify.valueAlloc(testing.allocator, qty, .{});
+        defer testing.allocator.free(json);
+        try testing.expectEqualStrings(case.hex, json[1 .. json.len - 1]);
+
+        try testing.expectEqual(case.value, (try types.Quantity.fromString(case.hex)).value);
+    }
+}
+
+test "BlockSpec - fromString selects tag, number or hash" {
+    inline for (@typeInfo(types.BlockTag).@"enum".field_names) |name| {
+        const spec = try types.BlockSpec.fromString(name);
+        try testing.expectEqual(@field(types.BlockTag, name), spec.tag);
+    }
+
+    try testing.expectEqual(@as(u256, 0), (try types.BlockSpec.fromString("0x0")).number.value);
+    try testing.expectEqual(@as(u256, 0x1b4), (try types.BlockSpec.fromString("0x1b4")).number.value);
+
+    // A 32-byte value is a hash; one digit less is still a number.
+    const hash_hex = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
+    const hash_spec = try types.BlockSpec.fromString(hash_hex);
+    try testing.expectEqual(@as(u8, 0x12), hash_spec.hash.bytes[0]);
+    try testing.expectEqual(@as(u8, 0xef), hash_spec.hash.bytes[31]);
+    const number_spec = try types.BlockSpec.fromString(hash_hex[0 .. hash_hex.len - 1]);
+    try testing.expectEqual(
+        @as(u256, 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcde),
+        number_spec.number.value,
+    );
+
+    const encoded = try hash_spec.toString(testing.allocator);
+    defer testing.allocator.free(encoded);
+    try testing.expectEqualStrings(hash_hex, encoded);
+}
+
+test "BlockSpec - fromString rejects malformed identifiers" {
+    for ([_][]const u8{ "", "0x", "436", "Latest", "latest ", "0X1b4" }) |input| {
+        try testing.expectError(error.InvalidBlockSpec, types.BlockSpec.fromString(input));
+    }
+    try testing.expectError(error.InvalidHexCharacter, types.BlockSpec.fromString("0x1g"));
+    try testing.expectError(
+        error.InvalidHexCharacter,
+        types.BlockSpec.fromString("0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdeg"),
+    );
+}
+
+test "core types - jsonParseFromValue decodes JSON strings" {
+    const source =
+        \\["0x00112233445566778899AabbccddeeffFF102030",
+        \\ "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        \\ "0x1b4", "safe", "finalized"]
+    ;
+    const parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, source, .{});
+    defer parsed.deinit();
+    const items = parsed.value.array.items;
+
+    const addr = try types.Address.jsonParseFromValue(testing.allocator, items[0], .{});
+    const addr_bytes = [_]u8{
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99,
+        0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0xff, 0x10, 0x20, 0x30,
+    };
+    try testing.expectEqualSlices(u8, &addr_bytes, &addr.bytes);
+
+    const hash = try types.Hash.jsonParseFromValue(testing.allocator, items[1], .{});
+    for (hash.bytes, 0..) |byte, i| try testing.expectEqual(i, byte);
+
+    const qty = try types.Quantity.jsonParseFromValue(testing.allocator, items[2], .{});
+    try testing.expectEqual(@as(u256, 436), qty.value);
+
+    const tag = try types.BlockTag.jsonParseFromValue(testing.allocator, items[3], .{});
+    try testing.expectEqual(types.BlockTag.safe, tag);
+
+    const spec = try types.BlockSpec.jsonParseFromValue(testing.allocator, items[4], .{});
+    try testing.expectEqual(types.BlockTag.finalized, spec.tag);
+}
+
+test "core types - jsonParseFromValue rejects non-string JSON" {
+    const parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, "[436,null,true,[],{}]", .{});
+    defer parsed.deinit();
+
+    inline for (.{ types.Address, types.Hash, types.Quantity, types.BlockTag, types.BlockSpec }) |T| {
+        for (parsed.value.array.items) |item| {
+            try testing.expectError(error.UnexpectedToken, T.jsonParseFromValue(testing.allocator, item, .{}));
+        }
+    }
+}
