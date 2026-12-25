@@ -27,7 +27,7 @@ export const method = 'eth_getFilterChanges'
  * Parameters for `eth_getFilterChanges`
  *
  * @typedef {Object} Params
- * @property {Quantity} filter identifier - hex encoded unsigned integer
+ * @property {Quantity} filterIdentifier - hex encoded unsigned integer
  */
 
 export {}

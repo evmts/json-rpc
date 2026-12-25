@@ -32,7 +32,7 @@ import * as engine_newPayloadV5 from './newPayloadV5/engine_newPayloadV5.js'
  *
  * @typedef {(typeof EngineMethod)[keyof typeof EngineMethod]} EngineMethod
  */
-export const EngineMethod = {
+export const EngineMethod = /** @type {const} */ ({
   engine_exchangeCapabilities: 'engine_exchangeCapabilities',
   engine_exchangeTransitionConfigurationV1: 'engine_exchangeTransitionConfigurationV1',
   engine_forkchoiceUpdatedV1: 'engine_forkchoiceUpdatedV1',
@@ -53,7 +53,7 @@ export const EngineMethod = {
   engine_newPayloadV3: 'engine_newPayloadV3',
   engine_newPayloadV4: 'engine_newPayloadV4',
   engine_newPayloadV5: 'engine_newPayloadV5',
-}
+})
 
 // Re-export individual method modules for direct access (tree-shakable)
 export {

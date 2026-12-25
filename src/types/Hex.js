@@ -1,7 +1,8 @@
 /**
  * @fileoverview Hex-encoded string type definition
  *
- * Re-exports Hex type from @tevm/primitives for consistency across the ecosystem.
+ * Declared here rather than imported, so that the emitted declarations never depend on
+ * another package resolving. An unresolved import would turn every branded type into `any`.
  */
 
 /**
@@ -9,7 +10,7 @@
  *
  * This is the base type for all hex-encoded values in the Ethereum JSON-RPC API.
  *
- * @typedef {import('@tevm/primitives/ethereum-types').Bytes} Hex
+ * @typedef {`0x${string}`} Hex
  */
 
 export {}

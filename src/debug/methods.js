@@ -17,13 +17,13 @@ import * as debug_getRawTransaction from './getRawTransaction/debug_getRawTransa
  *
  * @typedef {(typeof DebugMethod)[keyof typeof DebugMethod]} DebugMethod
  */
-export const DebugMethod = {
+export const DebugMethod = /** @type {const} */ ({
   debug_getBadBlocks: 'debug_getBadBlocks',
   debug_getRawBlock: 'debug_getRawBlock',
   debug_getRawHeader: 'debug_getRawHeader',
   debug_getRawReceipts: 'debug_getRawReceipts',
   debug_getRawTransaction: 'debug_getRawTransaction',
-}
+})
 
 // Re-export individual method modules for direct access (tree-shakable)
 export {

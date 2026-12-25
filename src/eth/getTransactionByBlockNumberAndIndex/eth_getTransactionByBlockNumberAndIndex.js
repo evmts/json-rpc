@@ -29,7 +29,7 @@ export const method = 'eth_getTransactionByBlockNumberAndIndex'
  *
  * @typedef {Object} Params
  * @property {Quantity} block - Block number or tag
- * @property {Quantity} transaction index - hex encoded unsigned integer
+ * @property {Quantity} transactionIndex - hex encoded unsigned integer
  */
 
 export {}

@@ -27,7 +27,7 @@ export const method = 'engine_getPayloadBodiesByHashV1'
  * Parameters for `engine_getPayloadBodiesByHashV1`
  *
  * @typedef {Object} Params
- * @property {Quantity} array of block hashes
+ * @property {Quantity} arrayOfBlockHashes
  */
 
 export {}

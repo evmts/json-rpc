@@ -90,6 +90,13 @@ pub fn build(b: *std.Build) void {
     const generate_step = b.step("generate", "Generate method JSON files from OpenRPC spec");
     generate_step.dependOn(&run_generate.step);
 
+    // The generated JavaScript carries its types as JSDoc. Emit them as dist/**/*.d.ts,
+    // which is where package.json "types" points.
+    const run_emit_types = b.addSystemCommand(&.{ "bun", "run", "build:types" });
+    run_emit_types.setCwd(b.path("."));
+    run_emit_types.step.dependOn(&run_generate.step);
+    generate_step.dependOn(&run_emit_types.step);
+
     // Test JavaScript step
     const test_js_step = b.step("test-js", "Run JavaScript tests");
     const run_bun_test = b.addSystemCommand(&.{ "bun", "test", "src" });

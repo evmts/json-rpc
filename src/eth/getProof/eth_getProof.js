@@ -30,7 +30,7 @@ export const method = 'eth_getProof'
  *
  * @typedef {Object} Params
  * @property {Address} address - hex encoded address
- * @property {Quantity} storagekeys - Storage keys
+ * @property {Quantity} storageKeys - Storage keys
  * @property {BlockSpec} block - Block number, tag, or block hash
  */
 

@@ -18,3 +18,12 @@
  */
 
 export * from './JsonRpc.js'
+
+/**
+ * @typedef {import('./types/index.js').Hex} Hex
+ * @typedef {import('./types/index.js').Address} Address
+ * @typedef {import('./types/index.js').Hash} Hash
+ * @typedef {import('./types/index.js').Quantity} Quantity
+ * @typedef {import('./types/index.js').BlockTag} BlockTag
+ * @typedef {import('./types/index.js').BlockSpec} BlockSpec
+ */

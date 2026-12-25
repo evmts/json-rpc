@@ -52,7 +52,7 @@ src/
 Each method generates:
 - `method_name.json` - Stripped OpenRPC spec
 - `method_name.zig` - Zig Params/Result structs
-- `method_name.ts` - TypeScript interfaces
+- `method_name.js` - JavaScript module with JSDoc types, emitted as `.d.ts` files in `dist/`
 
 ## Type System
 
@@ -74,8 +74,8 @@ import { eth_getBalance, EthMethod } from '@tevm/json-rpc'
 import type { Address, Quantity } from '@tevm/json-rpc'
 
 // Type-safe parameters and results
-type Params = typeof eth_getBalance.Params
-type Result = typeof eth_getBalance.Result
+type Params = eth_getBalance.Params
+type Result = eth_getBalance.Result
 
 // Use brand types for compile-time safety
 const address: Address = '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb0' as Address
