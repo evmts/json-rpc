@@ -27,7 +27,7 @@ export const method = 'eth_uninstallFilter'
  * Parameters for `eth_uninstallFilter`
  *
  * @typedef {Object} Params
- * @property {Quantity} filter identifier - hex encoded unsigned integer
+ * @property {Quantity} filter_identifier - hex encoded unsigned integer
  */
 
 export {}

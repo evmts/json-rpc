@@ -30,7 +30,7 @@ export const method = 'eth_getStorageAt'
  *
  * @typedef {Object} Params
  * @property {Address} address - hex encoded address
- * @property {Quantity} storage slot - 32 hex encoded bytes
+ * @property {Quantity} storage_slot - 32 hex encoded bytes
  * @property {BlockSpec} block - Block number, tag, or block hash
  */
 

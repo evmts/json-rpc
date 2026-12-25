@@ -28,8 +28,8 @@ export const method = 'engine_forkchoiceUpdatedV2'
  * Parameters for `engine_forkchoiceUpdatedV2`
  *
  * @typedef {Object} Params
- * @property {Quantity} forkchoice state - Forkchoice state object V1
- * @property {Quantity} payload attributes - Payload attributes object V2
+ * @property {Quantity} forkchoice_state - Forkchoice state object V1
+ * @property {Quantity} payload_attributes - Payload attributes object V2
  */
 
 export {}

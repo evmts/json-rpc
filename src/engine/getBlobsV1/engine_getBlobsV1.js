@@ -27,7 +27,7 @@ export const method = 'engine_getBlobsV1'
  * Parameters for `engine_getBlobsV1`
  *
  * @typedef {Object} Params
- * @property {Quantity} blob versioned hashes
+ * @property {Quantity} blob_versioned_hashes
  */
 
 export {}
