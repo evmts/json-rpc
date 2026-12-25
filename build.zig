@@ -90,6 +90,15 @@ pub fn build(b: *std.Build) void {
     const generate_step = b.step("generate", "Generate method JSON files from OpenRPC spec");
     generate_step.dependOn(&run_generate.step);
 
+    // Unit tests for the TypeScript declaration emitter
+    const typescript_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/typescript.zig"),
+            .target = target,
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(typescript_tests).step);
+
     // Test JavaScript step
     const test_js_step = b.step("test-js", "Run JavaScript tests");
     const run_bun_test = b.addSystemCommand(&.{ "bun", "test", "src" });

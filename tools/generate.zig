@@ -1,4 +1,5 @@
 const std = @import("std");
+const typescript = @import("typescript.zig");
 
 const MethodInfo = struct {
     name: []const u8,
@@ -112,6 +113,18 @@ pub fn main(init: std.process.Init) !void {
 
             try generateJavaScriptWithJSDoc(io, allocator, method, method_name, js_file);
 
+            // Write TypeScript declaration file
+            const dts_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.d.ts", .{ namespace, method_part, method_name });
+            defer allocator.free(dts_path);
+
+            const dts_file = try std.Io.Dir.cwd().createFile(io, dts_path, .{});
+            defer dts_file.close(io);
+
+            var dts_buffer: [4096]u8 = undefined;
+            var dts_writer = dts_file.writer(io, &dts_buffer);
+            try typescript.writeMethod(&dts_writer.interface, method);
+            try dts_writer.interface.flush();
+
             // Write Go file
             const go_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.go", .{ namespace, method_part, method_name });
             defer allocator.free(go_path);
@@ -121,16 +134,17 @@ pub fn main(init: std.process.Init) !void {
 
             try generateGoStruct(io, allocator, method, struct_name, method_name, go_file);
 
-            std.debug.print("Created: {s}, {s}, {s}, and {s}\n", .{ json_path, zig_path, js_path, go_path });
+            std.debug.print("Created: {s}, {s}, {s}, {s}, and {s}\n", .{ json_path, zig_path, js_path, dts_path, go_path });
         }
 
-        // Generate methods.js, methods.zig, and methods.go for this namespace
+        // Generate methods.js, methods.d.ts, methods.zig, and methods.go for this namespace
         try generateNamespaceMethodsJS(io, allocator, namespace, method_list.items);
+        try generateNamespaceMethodsDts(io, allocator, namespace, method_list.items);
         try generateNamespaceMethodsZig(io, allocator, namespace, method_list.items);
         try generateNamespaceMethodsGo(io, allocator, namespace, method_list.items);
     }
 
-    // Generate root JsonRpc.js and JsonRpc.zig
+    // Generate root JsonRpc.js, JsonRpc.d.ts, and JsonRpc.zig
     var namespace_list: std.ArrayList([]const u8) = .empty;
     defer namespace_list.deinit(allocator);
 
@@ -140,6 +154,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     try generateRootJsonRpcJS(io, allocator, namespace_list.items);
+    try generateRootJsonRpcDts(io, allocator, namespace_list.items);
     try generateRootJsonRpcZig(io, allocator, namespace_list.items);
     try generateRootJsonRpcGo(io, namespace_list.items);
 
@@ -683,6 +698,49 @@ fn generateNamespaceMethodsJS(io: std.Io, allocator: std.mem.Allocator, namespac
     std.debug.print("Generated {s}\n", .{path});
 }
 
+fn generateNamespaceMethodsDts(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
+    const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.d.ts", .{namespace});
+    defer allocator.free(path);
+
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
+
+    var buffer: [4096]u8 = undefined;
+    var file_writer = file.writer(io, &buffer);
+    const writer = &file_writer.interface;
+
+    const ns_pascal = try toPascalCase(allocator, namespace);
+    defer allocator.free(ns_pascal);
+
+    for (methods) |m| {
+        try writer.print("import * as {s} from './{s}/{s}.js'\n", .{ m.name, m.method_part, m.name });
+    }
+
+    try writer.print("\n/** Method name enum - provides string literals for each method */\nexport declare const {s}Method: {{\n", .{ns_pascal});
+    for (methods) |m| {
+        try writer.print("  readonly {s}: '{s}'\n", .{ m.name, m.name });
+    }
+    try writer.print("}}\n\nexport type {s}Method = keyof {s}Schema\n\n", .{ ns_pascal, ns_pascal });
+
+    try writer.print("/** Maps each {s} method name to its positional params and its result */\nexport interface {s}Schema {{\n", .{ namespace, ns_pascal });
+    for (methods) |m| {
+        try writer.print("  {s}: {{ params: {s}.Params; result: {s}.Result }}\n", .{ m.name, m.name, m.name });
+    }
+    try writer.writeAll("}\n\n");
+
+    try writer.print("export type {s}Params<M extends {s}Method> = {s}Schema[M]['params']\n", .{ ns_pascal, ns_pascal, ns_pascal });
+    try writer.print("export type {s}Result<M extends {s}Method> = {s}Schema[M]['result']\n\n", .{ ns_pascal, ns_pascal, ns_pascal });
+
+    try writer.writeAll("export {\n");
+    for (methods) |m| {
+        try writer.print("  {s},\n", .{m.name});
+    }
+    try writer.writeAll("}\n");
+
+    try writer.flush();
+    std.debug.print("Generated {s}\n", .{path});
+}
+
 fn generateNamespaceMethodsZig(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
     const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.zig", .{namespace});
     defer allocator.free(path);
@@ -812,9 +870,68 @@ fn generateRootJsonRpcJS(io: std.Io, allocator: std.mem.Allocator, namespaces: [
     }
     try writer.writeAll(" */\n\n");
 
-    // For now, skip the complex conditional types - JSDoc doesn't support them well
-    // Users can import specific namespace types directly
+    // Generic types such as JsonRpcParams live in JsonRpc.d.ts - JSDoc doesn't support them well
     try writer.writeAll("export {}\n");
+
+    try writer.flush();
+    std.debug.print("Generated {s}\n", .{path});
+}
+
+fn generateRootJsonRpcDts(io: std.Io, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
+    const path = "src/JsonRpc.d.ts";
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
+
+    var buffer: [4096]u8 = undefined;
+    var file_writer = file.writer(io, &buffer);
+    const writer = &file_writer.interface;
+
+    for (namespaces) |ns| {
+        const ns_pascal = try toPascalCase(allocator, ns);
+        defer allocator.free(ns_pascal);
+        try writer.print("import type {{ {s}Schema }} from './{s}/methods.js'\n", .{ ns_pascal, ns });
+    }
+    try writer.writeAll("\n");
+
+    for (namespaces) |ns| {
+        try writer.print("export * from './{s}/methods.js'\n", .{ns});
+    }
+    try writer.writeAll(
+        \\
+        \\// Export primitive types separately
+        \\export * as types from './types/index.js'
+        \\export type { Address, BlockSpec, BlockTag, Hash, Hex, Quantity } from './types/index.js'
+        \\
+        \\/** Maps every JSON-RPC method name to its positional params and its result */
+        \\export interface JsonRpcSchema extends
+    );
+    for (namespaces, 0..) |ns, i| {
+        const ns_pascal = try toPascalCase(allocator, ns);
+        defer allocator.free(ns_pascal);
+        try writer.writeAll(if (i == 0) " " else ", ");
+        try writer.print("{s}Schema", .{ns_pascal});
+    }
+    try writer.writeAll(
+        \\ {}
+        \\
+        \\/** Union of all JSON-RPC method names */
+        \\export type JsonRpcMethod = keyof JsonRpcSchema
+        \\
+        \\/** Positional params of a JSON-RPC method */
+        \\export type JsonRpcParams<M extends JsonRpcMethod> = JsonRpcSchema[M]['params']
+        \\
+        \\/** Result of a JSON-RPC method */
+        \\export type JsonRpcResult<M extends JsonRpcMethod> = JsonRpcSchema[M]['result']
+        \\
+        \\/** Method and params of a request. `params` may be omitted when the method requires none. */
+        \\export type JsonRpcRequest<M extends JsonRpcMethod> = { method: M } & ([] extends JsonRpcParams<M>
+        \\  ? { params?: JsonRpcParams<M> }
+        \\  : { params: JsonRpcParams<M> })
+        \\
+        \\/** EIP-1193 style request function whose params and result follow from the method name */
+        \\export type JsonRpcRequestFn = <M extends JsonRpcMethod>(request: JsonRpcRequest<M>) => Promise<JsonRpcResult<M>>
+        \\
+    );
 
     try writer.flush();
     std.debug.print("Generated {s}\n", .{path});
