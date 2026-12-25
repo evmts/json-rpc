@@ -1,0 +1,77 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.700
+Follow one request, eth_getBalance, through the code that builds it.
+
+2
+00:00:04.700 --> 00:00:10.000
+First from spec to type, at build time. Then from value to bytes, at run time.
+
+3
+00:00:10.000 --> 00:00:14.200
+The generator writes four files for each method in the spec.
+
+4
+00:00:14.200 --> 00:00:19.000
+Rerunning it reproduced every committed generated file, byte for byte.
+
+5
+00:00:19.000 --> 00:00:23.500
+One function picks each Zig type by searching the schema's regex.
+
+6
+00:00:23.500 --> 00:00:28.300
+{40} means Address. [1-9a-f] means Quantity, the type of the balance.
+
+7
+00:00:28.300 --> 00:00:31.700
+Anything unrecognised also becomes a Quantity.
+
+8
+00:00:31.700 --> 00:00:35.400
+At run time, Params writes a positional JSON array.
+
+9
+00:00:35.400 --> 00:00:39.100
+Address turns its 20 bytes back into lowercase hex.
+
+10
+00:00:39.100 --> 00:00:44.600
+BlockSpec is a tagged union. It hands over to whichever variant is set.
+
+11
+00:00:44.600 --> 00:00:48.800
+eth_getBalance fits those rules. Most of the spec does not.
+
+12
+00:00:48.800 --> 00:00:53.500
+103 of 149 parameter and result schemas fall through to the default.
+
+13
+00:00:53.500 --> 00:00:58.700
+Objects, unions, arrays, byte strings and booleans: all typed as one integer.
+
+14
+00:00:58.700 --> 00:01:03.900
+Naming is a second gap. Over half the generated Zig files are not valid Zig.
+
+15
+00:01:03.900 --> 00:01:08.900
+Parameter names keep their spaces, so the field name breaks.
+
+16
+00:01:08.900 --> 00:01:13.600
+Tests stay green because root.zig imports only three simple methods.
+
+17
+00:01:13.600 --> 00:01:18.700
+Zig analyses only what is imported, so the other 62 go unchecked.
+
+18
+00:01:18.700 --> 00:01:23.200
+The core path is sound: one spec, repeatable output, exact bytes.
+
+19
+00:01:23.200 --> 00:01:29.200
+Valid names, richer types and full compilation would extend it to all 65.
