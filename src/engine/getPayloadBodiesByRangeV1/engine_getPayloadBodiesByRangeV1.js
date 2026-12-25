@@ -28,8 +28,8 @@ export const method = 'engine_getPayloadBodiesByRangeV1'
  * Parameters for `engine_getPayloadBodiesByRangeV1`
  *
  * @typedef {Object} Params
- * @property {Quantity} starting block number - hex encoded 64 bit unsigned integer
- * @property {Quantity} number of blocks to return - hex encoded 64 bit unsigned integer
+ * @property {Quantity} starting_block_number - hex encoded 64 bit unsigned integer
+ * @property {Quantity} number_of_blocks_to_return - hex encoded 64 bit unsigned integer
  */
 
 export {}

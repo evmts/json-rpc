@@ -27,7 +27,7 @@ export const method = 'engine_getPayloadV4'
  * Parameters for `engine_getPayloadV4`
  *
  * @typedef {Object} Params
- * @property {Quantity} payload id - 8 hex encoded bytes
+ * @property {Quantity} payload_id - 8 hex encoded bytes
  */
 
 export {}

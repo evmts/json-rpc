@@ -30,10 +30,10 @@ export const method = 'engine_newPayloadV5'
  * Parameters for `engine_newPayloadV5`
  *
  * @typedef {Object} Params
- * @property {Quantity} execution payload - Execution payload object V4
- * @property {Quantity} expected blob versioned hashes
- * @property {Hash} parent beacon block root - 32 byte hex value
- * @property {Quantity} execution requests
+ * @property {Quantity} execution_payload - Execution payload object V4
+ * @property {Quantity} expected_blob_versioned_hashes
+ * @property {Hash} parent_beacon_block_root - 32 byte hex value
+ * @property {Quantity} execution_requests
  */
 
 export {}

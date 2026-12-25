@@ -2,6 +2,9 @@
 
 pub const types = @import("types.zig");
 
+/// Root method union, covering every generated method in every namespace
+pub const JsonRpc = @import("JsonRpc.zig");
+
 // Example methods
 pub const eth = struct {
     pub const GetBalance = @import("eth/getBalance/eth_getBalance.zig");
@@ -195,6 +198,42 @@ test "eth_getBalance - Result JSON serialization" {
     try result.jsonStringify(&stringify);
 
     try testing.expectEqualStrings("\"0xde0b6b3a7640000\"", out.written());
+}
+
+test "every generated method has valid types and serializers" {
+    const namespaces = @typeInfo(JsonRpc.JsonRpcMethod).@"union".field_types;
+    try testing.expect(namespaces.len > 0);
+
+    inline for (namespaces) |Namespace| {
+        const methods = @typeInfo(Namespace).@"union";
+        try testing.expect(methods.field_names.len > 0);
+
+        inline for (methods.field_names, methods.field_types) |name, Method| {
+            // Zig only compiles what is referenced, so reference the
+            // serializers to check their field accesses too. This does not
+            // cover `jsonParseFromValue`, which does not compile yet: the core
+            // types return errors outside `std.json.ParseFromValueError`.
+            _ = &@FieldType(Method, "params").jsonStringify;
+            _ = &@FieldType(Method, "result").jsonStringify;
+
+            const tag = try Namespace.fromMethodName(name);
+            try testing.expectEqualStrings(name, @tagName(tag));
+        }
+    }
+}
+
+test "multi-word parameter names - Params JSON serialization" {
+    const Method = @FieldType(@FieldType(JsonRpc.JsonRpcMethod, "eth"), "eth_getTransactionByBlockHashAndIndex");
+    const block_hash = "0xbf137c3a7a1ebdfac21252765e5d7f40d115c2757e4a4abee929be88c624fdb7";
+    const params: @FieldType(Method, "params") = .{
+        .block_hash = try types.Hash.fromString(block_hash),
+        .transaction_index = .{ .value = 2 },
+    };
+
+    const json = try std.json.Stringify.valueAlloc(testing.allocator, params, .{});
+    defer testing.allocator.free(json);
+
+    try testing.expectEqualStrings("[\"" ++ block_hash ++ "\",\"0x2\"]", json);
 }
 
 test "eth_blockNumber - empty Params JSON serialization" {

@@ -90,6 +90,13 @@ pub fn build(b: *std.Build) void {
     const generate_step = b.step("generate", "Generate method JSON files from OpenRPC spec");
     generate_step.dependOn(&run_generate.step);
 
+    // Test the generator's own helpers as part of the main test step
+    const generate_tests = b.addTest(.{
+        .root_module = generate_mod,
+    });
+    const run_generate_tests = b.addRunArtifact(generate_tests);
+    test_step.dependOn(&run_generate_tests.step);
+
     // Test JavaScript step
     const test_js_step = b.step("test-js", "Run JavaScript tests");
     const run_bun_test = b.addSystemCommand(&.{ "bun", "test", "src" });

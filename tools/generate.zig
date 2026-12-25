@@ -146,13 +146,14 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("\nDone! Processed {d} methods across {d} namespaces.\n", .{ methods_array.items.len, namespaces.count() });
 }
 
-fn toPascalCase(allocator: std.mem.Allocator, snake_case: []const u8) ![]u8 {
+/// Joins words into PascalCase. Any non-alphanumeric character separates words.
+fn toPascalCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
     var result: std.ArrayList(u8) = .empty;
     defer result.deinit(allocator);
 
     var capitalize_next = true;
-    for (snake_case) |c| {
-        if (c == '_') {
+    for (str) |c| {
+        if (!std.ascii.isAlphanumeric(c)) {
             capitalize_next = true;
         } else if (capitalize_next) {
             try result.append(allocator, std.ascii.toUpper(c));
@@ -403,11 +404,21 @@ fn inferZigType(schema: std.json.Value) ![]const u8 {
     return "types.Quantity";
 }
 
+/// Joins words with `_` and lowercases them. OpenRPC parameter names are free
+/// text such as "Block hash", so each run of non-alphanumeric characters
+/// becomes one separator.
 fn toSnakeCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
     var result: std.ArrayList(u8) = .empty;
     defer result.deinit(allocator);
 
+    var word_ended = false;
     for (str) |c| {
+        if (!std.ascii.isAlphanumeric(c)) {
+            word_ended = true;
+            continue;
+        }
+        if (word_ended and result.items.len > 0) try result.append(allocator, '_');
+        word_ended = false;
         try result.append(allocator, std.ascii.toLower(c));
     }
 
@@ -1196,4 +1207,26 @@ fn generateRootJsonRpcGo(io: std.Io, namespaces: []const []const u8) !void {
 
     try writer.flush();
     std.debug.print("Generated {s}\n", .{path});
+}
+
+test "parameter names become valid identifiers" {
+    const allocator = std.testing.allocator;
+    const cases = [_]struct { name: []const u8, snake: []const u8, pascal: []const u8 }{
+        .{ .name = "Address", .snake = "address", .pascal = "Address" },
+        .{ .name = "blockCount", .snake = "blockcount", .pascal = "BlockCount" },
+        .{ .name = "block_hash", .snake = "block_hash", .pascal = "BlockHash" },
+        .{ .name = "Block hash", .snake = "block_hash", .pascal = "BlockHash" },
+        .{ .name = "Root of the parent beacon block", .snake = "root_of_the_parent_beacon_block", .pascal = "RootOfTheParentBeaconBlock" },
+        .{ .name = " fee - recipient ", .snake = "fee_recipient", .pascal = "FeeRecipient" },
+    };
+
+    for (cases) |case| {
+        const snake = try toSnakeCase(allocator, case.name);
+        defer allocator.free(snake);
+        try std.testing.expectEqualStrings(case.snake, snake);
+
+        const pascal = try toPascalCase(allocator, case.name);
+        defer allocator.free(pascal);
+        try std.testing.expectEqualStrings(case.pascal, pascal);
+    }
 }

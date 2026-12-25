@@ -27,7 +27,7 @@ export const method = 'eth_getUncleCountByBlockHash'
  * Parameters for `eth_getUncleCountByBlockHash`
  *
  * @typedef {Object} Params
- * @property {Hash} block hash - 32 byte hex value
+ * @property {Hash} block_hash - 32 byte hex value
  */
 
 export {}

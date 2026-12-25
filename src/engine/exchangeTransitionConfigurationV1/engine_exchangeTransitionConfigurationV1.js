@@ -27,7 +27,7 @@ export const method = 'engine_exchangeTransitionConfigurationV1'
  * Parameters for `engine_exchangeTransitionConfigurationV1`
  *
  * @typedef {Object} Params
- * @property {Quantity} consensus client configuration - Transition configuration object
+ * @property {Quantity} consensus_client_configuration - Transition configuration object
  */
 
 export {}
