@@ -4,6 +4,9 @@
     "module": "ES2022",
     "moduleResolution": "bundler",
     "lib": ["ES2022"],
+    "allowJs": true,
+    "checkJs": true,
+    "emitDeclarationOnly": true,
     "outDir": "./dist",
     "rootDir": "./src",
     "declaration": true,
@@ -29,8 +32,7 @@
     "types": ["bun"]
   },
   "include": [
-    "src/index.ts",
-    "src/types/**/*.ts"
+    "src/**/*.js"
   ],
   "exclude": [
     "node_modules",

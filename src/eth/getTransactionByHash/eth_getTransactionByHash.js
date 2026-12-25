@@ -27,7 +27,7 @@ export const method = 'eth_getTransactionByHash'
  * Parameters for `eth_getTransactionByHash`
  *
  * @typedef {Object} Params
- * @property {Hash} transaction hash - 32 byte hex value
+ * @property {Hash} transactionHash - 32 byte hex value
  */
 
 export {}

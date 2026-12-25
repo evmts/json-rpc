@@ -414,6 +414,22 @@ fn toSnakeCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
     return result.toOwnedSlice(allocator);
 }
 
+/// Turns a spec parameter name into one identifier: "Execution payload" becomes "executionPayload".
+/// JSDoc ends a property name at the first space, so the words have to be joined.
+fn toCamelCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
+    var result: std.ArrayList(u8) = .empty;
+    defer result.deinit(allocator);
+
+    var words = std.mem.tokenizeScalar(u8, str, ' ');
+    while (words.next()) |word| {
+        const first = if (result.items.len == 0) std.ascii.toLower(word[0]) else std.ascii.toUpper(word[0]);
+        try result.append(allocator, first);
+        try result.appendSlice(allocator, word[1..]);
+    }
+
+    return result.toOwnedSlice(allocator);
+}
+
 fn writeJsonValue(value: std.json.Value, writer: anytype) !void {
     switch (value) {
         .string => |s| {
@@ -531,7 +547,7 @@ fn generateJavaScriptParams(allocator: std.mem.Allocator, params: std.json.Array
         const param_name = param.object.get("name").?.string;
         const schema = param.object.get("schema").?;
 
-        const field_name = try toSnakeCase(allocator, param_name);
+        const field_name = try toCamelCase(allocator, param_name);
         defer allocator.free(field_name);
 
         const field_type = try inferJavaScriptType(schema);
@@ -658,7 +674,7 @@ fn generateNamespaceMethodsJS(io: std.Io, allocator: std.mem.Allocator, namespac
         \\ *
         \\ * @typedef {{(typeof {s}Method)[keyof typeof {s}Method]}} {s}Method
         \\ */
-        \\export const {s}Method = {{
+        \\export const {s}Method = /** @type {{const}} */ ({{
         \\
     , .{ ns_pascal, ns_pascal, ns_pascal, ns_pascal });
 
@@ -666,7 +682,7 @@ fn generateNamespaceMethodsJS(io: std.Io, allocator: std.mem.Allocator, namespac
         try writer.print("  {s}: '{s}',\n", .{ m.name, m.name });
     }
 
-    try writer.writeAll("}\n\n");
+    try writer.writeAll("})\n\n");
 
     // Re-export individual method modules for direct access (tree-shakable)
     try writer.writeAll("// Re-export individual method modules for direct access (tree-shakable)\n");
@@ -790,16 +806,8 @@ fn generateRootJsonRpcJS(io: std.Io, allocator: std.mem.Allocator, namespaces: [
 
     try writer.writeAll("\n// Export primitive types separately\nexport * as types from './types/index.js'\n\n");
 
-    // Generate JSDoc typedefs for type imports
-    try writer.writeAll("/**\n");
-    for (namespaces) |ns| {
-        const ns_pascal = try toPascalCase(allocator, ns);
-        defer allocator.free(ns_pascal);
-        try writer.print(" * @typedef {{import('./{s}/methods.js').{s}Method}} {s}Method\n", .{ ns, ns_pascal, ns_pascal });
-    }
-    try writer.writeAll(" */\n\n");
-
-    // Generate union type for all methods as JSDoc typedef
+    // Generate union type for all methods as JSDoc typedef. The members are imported inline:
+    // a local `EthMethod` typedef would be exported too and hide the `EthMethod` value above.
     try writer.writeAll("/**\n");
     try writer.writeAll(" * Union of all JSON-RPC method names\n");
     try writer.writeAll(" *\n");
@@ -807,7 +815,7 @@ fn generateRootJsonRpcJS(io: std.Io, allocator: std.mem.Allocator, namespaces: [
     for (namespaces, 0..) |ns, i| {
         const ns_pascal = try toPascalCase(allocator, ns);
         defer allocator.free(ns_pascal);
-        try writer.print("{s}Method", .{ns_pascal});
+        try writer.print("import('./{s}/methods.js').{s}Method", .{ ns, ns_pascal });
         if (i < namespaces.len - 1) try writer.writeAll(" | ") else try writer.writeAll("} JsonRpcMethod\n");
     }
     try writer.writeAll(" */\n\n");

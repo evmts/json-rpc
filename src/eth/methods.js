@@ -52,7 +52,7 @@ import * as eth_uninstallFilter from './uninstallFilter/eth_uninstallFilter.js'
  *
  * @typedef {(typeof EthMethod)[keyof typeof EthMethod]} EthMethod
  */
-export const EthMethod = {
+export const EthMethod = /** @type {const} */ ({
   eth_accounts: 'eth_accounts',
   eth_blobBaseFee: 'eth_blobBaseFee',
   eth_blockNumber: 'eth_blockNumber',
@@ -93,7 +93,7 @@ export const EthMethod = {
   eth_simulateV1: 'eth_simulateV1',
   eth_syncing: 'eth_syncing',
   eth_uninstallFilter: 'eth_uninstallFilter',
-}
+})
 
 // Re-export individual method modules for direct access (tree-shakable)
 export {

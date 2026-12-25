@@ -28,8 +28,8 @@ export const method = 'eth_getBlockByHash'
  * Parameters for `eth_getBlockByHash`
  *
  * @typedef {Object} Params
- * @property {Hash} block hash - 32 byte hex value
- * @property {Quantity} hydrated transactions - hydrated
+ * @property {Hash} blockHash - 32 byte hex value
+ * @property {Quantity} hydratedTransactions - hydrated
  */
 
 export {}

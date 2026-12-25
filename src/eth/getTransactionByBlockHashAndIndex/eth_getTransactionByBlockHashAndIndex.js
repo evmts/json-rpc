@@ -28,8 +28,8 @@ export const method = 'eth_getTransactionByBlockHashAndIndex'
  * Parameters for `eth_getTransactionByBlockHashAndIndex`
  *
  * @typedef {Object} Params
- * @property {Hash} block hash - 32 byte hex value
- * @property {Quantity} transaction index - hex encoded unsigned integer
+ * @property {Hash} blockHash - 32 byte hex value
+ * @property {Quantity} transactionIndex - hex encoded unsigned integer
  */
 
 export {}

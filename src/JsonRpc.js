@@ -13,15 +13,9 @@ export * from './debug/methods.js'
 export * as types from './types/index.js'
 
 /**
- * @typedef {import('./engine/methods.js').EngineMethod} EngineMethod
- * @typedef {import('./eth/methods.js').EthMethod} EthMethod
- * @typedef {import('./debug/methods.js').DebugMethod} DebugMethod
- */
-
-/**
  * Union of all JSON-RPC method names
  *
- * @typedef {EngineMethod | EthMethod | DebugMethod} JsonRpcMethod
+ * @typedef {import('./engine/methods.js').EngineMethod | import('./eth/methods.js').EthMethod | import('./debug/methods.js').DebugMethod} JsonRpcMethod
  */
 
 export {}

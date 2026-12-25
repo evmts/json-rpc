@@ -27,7 +27,7 @@ export const method = 'eth_getFilterLogs'
  * Parameters for `eth_getFilterLogs`
  *
  * @typedef {Object} Params
- * @property {Quantity} filter identifier - hex encoded unsigned integer
+ * @property {Quantity} filterIdentifier - hex encoded unsigned integer
  */
 
 export {}

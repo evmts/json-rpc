@@ -29,9 +29,9 @@ export const method = 'eth_feeHistory'
  * Parameters for `eth_feeHistory`
  *
  * @typedef {Object} Params
- * @property {Quantity} blockcount - hex encoded unsigned integer
- * @property {Quantity} newestblock - Block number or tag
- * @property {Quantity} rewardpercentiles - rewardPercentiles
+ * @property {Quantity} blockCount - hex encoded unsigned integer
+ * @property {Quantity} newestBlock - Block number or tag
+ * @property {Quantity} rewardPercentiles - rewardPercentiles
  */
 
 export {}

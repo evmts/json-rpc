@@ -27,7 +27,7 @@ export const method = 'engine_exchangeCapabilities'
  * Parameters for `engine_exchangeCapabilities`
  *
  * @typedef {Object} Params
- * @property {Quantity} consensus client methods
+ * @property {Quantity} consensusClientMethods
  */
 
 export {}

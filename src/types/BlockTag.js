@@ -17,13 +17,13 @@
  *
  * @see https://github.com/ethereum/execution-apis
  */
-export const BlockTag = {
+export const BlockTag = /** @type {const} */ ({
   earliest: 'earliest',
   finalized: 'finalized',
   safe: 'safe',
   latest: 'latest',
   pending: 'pending',
-}
+})
 
 /**
  * Type representing a block tag value.
