@@ -46,13 +46,14 @@ src/
 ├── eth/                # 40 methods: getBalance, call, sendTransaction, etc.
 ├── debug/              # 5 methods: getBadBlocks, getRawBlock, etc.
 ├── engine/             # 20 methods: newPayload, forkchoiceUpdated, etc.
-└── JsonRpc.{zig,ts}    # Root namespace combinators
+└── JsonRpc.{zig,js,d.ts}  # Root namespace combinators
 ```
 
 Each method generates:
 - `method_name.json` - Stripped OpenRPC spec
 - `method_name.zig` - Zig Params/Result structs
-- `method_name.ts` - TypeScript interfaces
+- `method_name.js` - JavaScript module exporting the method name
+- `method_name.d.ts` - TypeScript `Params` tuple and `Result` type
 
 ## Type System
 
@@ -69,21 +70,25 @@ All Ethereum types use strict validation patterns:
 ### TypeScript
 
 ```typescript
-// Import specific method types
-import { eth_getBalance, EthMethod } from '@tevm/json-rpc'
-import type { Address, Quantity } from '@tevm/json-rpc'
+import { EthMethod, types } from '@tevm/json-rpc'
+import type { JsonRpcParams, JsonRpcRequestFn, JsonRpcResult } from '@tevm/json-rpc'
 
-// Type-safe parameters and results
-type Params = typeof eth_getBalance.Params
-type Result = typeof eth_getBalance.Result
+// Look up params and result by method name. Params are positional tuples.
+type Params = JsonRpcParams<'eth_getBalance'> // [address: Address, block: BlockSpec]
+type Result = JsonRpcResult<'eth_getBalance'> // Quantity
 
-// Use brand types for compile-time safety
-const address: Address = '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb0' as Address
-const balance: Quantity = '0x1a' as Quantity
+// Type any EIP-1193 style provider. Params and result follow from the method.
+declare const request: JsonRpcRequestFn
+const address = types.Address('0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb0')
+const block = await request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+const logs = await request({ method: 'eth_getLogs', params: [{ address }] })
 
 // Method enums (tree-shakable)
 console.log(EthMethod.eth_getBalance) // 'eth_getBalance'
 ```
+
+The declarations describe the specification as written: they are checked at
+compile time only, and a schema the generator does not understand is `unknown`.
 
 ### Zig
 

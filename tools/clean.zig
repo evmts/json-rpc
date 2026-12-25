@@ -26,6 +26,7 @@ pub fn main(init: std.process.Init) !void {
             // Remove root-level generated files (JsonRpc.*, jsonrpc.*)
             const should_remove = std.mem.eql(u8, entry.name, "JsonRpc.zig") or
                 std.mem.eql(u8, entry.name, "JsonRpc.js") or
+                std.mem.eql(u8, entry.name, "JsonRpc.d.ts") or
                 std.mem.eql(u8, entry.name, "jsonrpc.go");
 
             if (should_remove) {
