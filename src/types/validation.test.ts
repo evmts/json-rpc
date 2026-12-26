@@ -27,6 +27,12 @@ type Case = {
   invalid: [string, unknown][]
 }
 
+const hardToFormat: [string, unknown, string][] = [
+  ['shadowed toString', JSON.parse('{"toString":null}'), '<unprintable>'],
+  ['no prototype', Object.create(null), '<unprintable>'],
+  ['symbol', Symbol('invalid'), 'Symbol(invalid)'],
+]
+
 const cases: Case[] = [
   {
     name: 'Address',
@@ -88,6 +94,19 @@ for (const { name, is, create, valid, invalid } of cases) {
       expect(create(value)).toBe(value)
     })
 
+    test.each(hardToFormat)('preserves the RPC error for %s', (_, value, description) => {
+      expect(is(value)).toBe(false)
+      let thrown: unknown
+      try {
+        create(value)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(types.JsonRpcError)
+      expect(thrown).toMatchObject({ name: 'InvalidParamsError', code: -32602 })
+      expect((thrown as Error).message).toContain(description)
+    })
+
     test.each([...neverHex, ...invalid])('rejects %s', (_label, value) => {
       expect(is(value)).toBe(false)
 
@@ -133,4 +152,13 @@ describe('JSON-RPC errors', () => {
     expect(error.message).toBe('request failed')
     expect(error.cause).toBe(cause)
   })
+})
+
+test('bounded quantities enforce their exact width', () => {
+  expect(types.Uint64('0xffffffffffffffff')).toBe('0xffffffffffffffff')
+  expect(() => types.Uint64('0x10000000000000000')).toThrow(types.JsonRpcError)
+  expect(types.Uint256('0x10000000000000000')).toBe('0x10000000000000000')
+  const wide = ('0x1' + '0'.repeat(64)) as types.Hex
+  expect(() => types.Uint256(wide)).toThrow(types.JsonRpcError)
+  expect(types.Quantity(wide)).toBe(wide)
 })

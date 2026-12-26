@@ -10,7 +10,7 @@ A code generator that transforms the OpenRPC specification (`execution-apis/open
 - **Zig**: Strongly-typed structs with JSON serialization
 - **Coverage**: All 65 methods across `eth`, `debug`, and `engine` namespaces
 
-**Key principle**: The OpenRPC spec is the single source of truth. All code in `src/` is generated and never committed.
+The OpenRPC spec defines the wire format. The generator owns the three namespace directories and root combinators. Primitive types, public entry points and tests are maintained separately.
 
 ## Installation
 
@@ -34,9 +34,15 @@ zig build generate && zig build
 
 # Or step by step:
 zig build generate    # Generate type definitions
-zig build test        # Run all tests (Zig + TypeScript)
-zig build clean       # Clean generated code (preserves src/types/)
+zig build test        # Generate, then run Zig and Bun tests
+bun run typecheck     # Check the public declarations and consumer fixture
+go test -tags generated ./src/...  # Go 1.20 or newer
+bun run test:pack     # Check a fresh tarball with Node, npm and tar
 ```
+
+Regeneration stages the new outputs and replaces the generated namespaces, including obsolete methods. Use `zig build clean` separately only to remove outputs. Run it without other build steps. On interruption, inspect `.json-rpc-stage/old` before retrying. Restore any missing outputs from that backup and move the staging directory aside once no generator is running.
+
+`npm pack` runs generation and typechecking in `prepack`. It needs the same built specification, Zig, Bun and installed TypeScript compiler as the source build.
 
 ## Generated Structure
 
@@ -54,16 +60,23 @@ Each method generates:
 - `method_name.zig` - Zig Params/Result structs
 - `method_name.js` - JavaScript module exporting the method name
 - `method_name.d.ts` - TypeScript `Params` tuple and `Result` type
+- `method_name.go` - Go structs using `github.com/evmts/json-rpc/src/types`
 
 ## Type System
 
-All Ethereum types use strict validation patterns:
+The primitive types use these wire formats.
 
 - **Address**: `^0x[0-9a-fA-F]{40}$` (20 bytes)
 - **Hash**: `^0x[0-9a-f]{64}$` (32 bytes)
 - **Quantity**: `^0x(0|[1-9a-f][0-9a-f]*)$` (u256, no leading zeros)
 - **BlockTag**: `earliest` | `finalized` | `safe` | `latest` | `pending`
 - **BlockSpec**: Union of Quantity | BlockTag | Hash
+
+### Updating callers
+
+Use `types.Uint64` and `types.Uint256` for bounded TypeScript quantities. For example, both arguments of `engine_getPayloadBodiesByRangeV1` require `types.Uint64('0x1')` or another checked uint64. The general JavaScript and Go quantity types have no digit cap. Zig's `Quantity` holds at most 256 bits.
+
+Zig and Go callers should pass hex data as data strings, use boolean flags and arrays directly, and omit absent trailing arguments. Objects preserve JSON fields, and complex unions may use raw JSON. These representations check the outer wire shape without validating every nested property. Zig decoded data and objects borrow from the source `std.json.Value`. Keep its storage alive until you finish reading the result.
 
 ## Usage
 
@@ -94,13 +107,17 @@ compile time only, and a schema the generator does not understand is `unknown`.
 
 ```zig
 const specs = @import("specs");
-const eth = specs.eth;
+const std = @import("std");
 
-// Type-safe structs
-const params = eth.getBalance.Params{
-    .address = .{ .bytes = address_bytes },
-    .block = .{ .tag = .latest },
-};
+test "balance request" {
+    const params = specs.eth.GetBalance.Params{
+        .address = try specs.types.Address.fromString("0x742d35cc6634c0532925a3b844bc9e7595f0beb0"),
+        .block = .{ .tag = .latest },
+    };
+    const json = try std.json.Stringify.valueAlloc(std.testing.allocator, params, .{});
+    defer std.testing.allocator.free(json);
+    try std.testing.expectEqualStrings("[\"0x742d35cc6634c0532925a3b844bc9e7595f0beb0\",\"latest\"]", json);
+}
 ```
 
 ## Source

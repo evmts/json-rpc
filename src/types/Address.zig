@@ -52,7 +52,7 @@ fn hexCharToNibble(c: u8) !u4 {
     };
 }
 
-/// Serialize to JSON using Zig 0.15 API
+/// Serialize to JSON
 pub fn jsonStringify(self: Address, jws: anytype) !void {
     var buf: [42]u8 = undefined;
     buf[0] = '0';
@@ -67,10 +67,10 @@ pub fn jsonStringify(self: Address, jws: anytype) !void {
     try jws.write(&buf);
 }
 
-/// Deserialize from JSON using Zig 0.15 API
+/// Deserialize from JSON
 pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Address {
     _ = allocator;
     _ = options;
     if (source != .string) return error.UnexpectedToken;
-    return try fromString(source.string);
+    return fromString(source.string) catch error.UnexpectedToken;
 }

@@ -200,26 +200,146 @@ test "eth_getBalance - Result JSON serialization" {
     try testing.expectEqualStrings("\"0xde0b6b3a7640000\"", out.written());
 }
 
-test "every generated method has valid types and serializers" {
+fn roundTrip(comptime T: type, input: []const u8) !void {
+    const source = try std.json.parseFromSlice(std.json.Value, testing.allocator, input, .{});
+    defer source.deinit();
+    const decoded = try std.json.parseFromValue(T, testing.allocator, source.value, .{});
+    defer decoded.deinit();
+    const encoded = try std.json.Stringify.valueAlloc(testing.allocator, decoded.value, .{});
+    defer testing.allocator.free(encoded);
+    try testing.expectEqualStrings(input, encoded);
+}
+
+fn reject(comptime T: type, input: []const u8) !void {
+    const source = try std.json.parseFromSlice(std.json.Value, testing.allocator, input, .{});
+    defer source.deinit();
+    try testing.expectError(error.UnexpectedToken, std.json.parseFromValue(T, testing.allocator, source.value, .{}));
+}
+
+// Minimal wire shapes for exercising every generated decoder. Dedicated
+// fixtures below also pin the type choices independently of reflection.
+fn sample(comptime T: type) []const u8 {
+    if (T == types.Quantity or T == types.Uint64) return "\"0x1\"";
+    if (T == types.Address) return "\"0x00112233445566778899aabbccddeeffff102030\"";
+    if (T == types.Hash) return "\"0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"";
+    if (T == types.BlockSpec or T == types.BlockNumberOrTag) return "\"latest\"";
+    if (T == types.Data or T == types.Data32) return "\"0x00\"";
+    if (T == types.PayloadId) return "\"0x0000000021f32cc1\"";
+    if (T == types.Signature) return "\"0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"";
+    if (T == types.Object) return "{}";
+    if (T == types.ObjectOrBool or T == bool) return "false";
+    if (@typeInfo(T) == .optional) return "null";
+    if (@typeInfo(T) == .pointer) return "[]";
+    @compileError("Add wire fixture for " ++ @typeName(T));
+}
+
+fn sampleParams(comptime T: type) []const u8 {
+    comptime var json: []const u8 = "[";
+    inline for (@typeInfo(T).@"struct".field_names, 0..) |name, i| {
+        const Field = @FieldType(T, name);
+        if (@typeInfo(Field) == .optional) break;
+        if (i > 0) json = json ++ ",";
+        json = json ++ sample(Field);
+    }
+    return json ++ "]";
+}
+
+test "every generated method decodes params and results through std.json" {
+    @setEvalBranchQuota(100000);
     const namespaces = @typeInfo(JsonRpc.JsonRpcMethod).@"union".field_types;
     try testing.expect(namespaces.len > 0);
-
     inline for (namespaces) |Namespace| {
         const methods = @typeInfo(Namespace).@"union";
         try testing.expect(methods.field_names.len > 0);
-
         inline for (methods.field_names, methods.field_types) |name, Method| {
-            // Zig only compiles what is referenced, so reference the
-            // serializers to check their field accesses too. This does not
-            // cover `jsonParseFromValue`, which does not compile yet: the core
-            // types return errors outside `std.json.ParseFromValueError`.
-            _ = &@FieldType(Method, "params").jsonStringify;
-            _ = &@FieldType(Method, "result").jsonStringify;
-
+            const Params = @FieldType(Method, "params");
+            const Result = @FieldType(Method, "result");
+            try roundTrip(Params, comptime sampleParams(Params));
+            try roundTrip(Result, comptime sample(@FieldType(Result, "value")));
+            try reject(Params, "null");
+            try reject(Result, "-1");
             const tag = try Namespace.fromMethodName(name);
             try testing.expectEqualStrings(name, @tagName(tag));
         }
     }
+}
+
+test "positional arrays, data, nullable results and nested objects retain their wire format" {
+    const block = @import("eth/getBlockByNumber/eth_getBlockByNumber.zig");
+    try roundTrip(block.Params, "[\"latest\",false]");
+    try reject(block.Params, "[\"0x01\",false]");
+    try reject(block.Params, "[\"latest\",\"false\"]");
+    try roundTrip(block.Result, "null");
+    try roundTrip(@import("eth/getTransactionByHash/eth_getTransactionByHash.zig").Result, "null");
+    try roundTrip(@import("eth/uninstallFilter/eth_uninstallFilter.zig").Result, "true");
+    try roundTrip(@import("eth/accounts/eth_accounts.zig").Result, "[" ++ (comptime sample(types.Address)) ++ "]");
+    const logs = @import("eth/getLogs/eth_getLogs.zig");
+    try roundTrip(logs.Params, "[{\"topics\":[" ++ (comptime sample(types.Hash)) ++ "]}]");
+    try roundTrip(logs.Result, "[" ++ (comptime sample(types.Hash)) ++ "]");
+    const caps = @import("engine/exchangeCapabilities/engine_exchangeCapabilities.zig");
+    try roundTrip(caps.Params, "[[\"engine_newPayloadV1\"]]");
+    try roundTrip(caps.Result, "[\"engine_newPayloadV1\"]");
+    try roundTrip(@import("eth/call/eth_call.zig").Result, "\"0x\"");
+    try roundTrip(@import("eth/getStorageAt/eth_getStorageAt.zig").Result, "\"0x0000000000000000000000000000000000000000000000000000000000000000\"");
+    try roundTrip(@import("eth/sendRawTransaction/eth_sendRawTransaction.zig").Params, "[\"0x000000000000000000000000000000000000000000000000000000000000000000ab\"]");
+    const payload = @import("engine/getPayloadV1/engine_getPayloadV1.zig");
+    try roundTrip(payload.Params, "[\"0x0000000021f32cc1\"]");
+    try reject(payload.Params, "[\"0x21f32cc1\"]");
+    try reject(types.Data32, "\"0x000000000000000000000000000000000000000000000000000000000000000000\"");
+    try reject(types.Data, "\"0xg0\"");
+}
+
+test "optional suffixes accept exactly the allowed positional arrays" {
+    inline for (.{
+        @import("eth/estimateGas/eth_estimateGas.zig"),
+        @import("eth/call/eth_call.zig"),
+        @import("eth/createAccessList/eth_createAccessList.zig"),
+        @import("eth/simulateV1/eth_simulateV1.zig"),
+        @import("engine/forkchoiceUpdatedV1/engine_forkchoiceUpdatedV1.zig"),
+        @import("engine/forkchoiceUpdatedV2/engine_forkchoiceUpdatedV2.zig"),
+        @import("engine/forkchoiceUpdatedV3/engine_forkchoiceUpdatedV3.zig"),
+    }) |Method| {
+        const fork = comptime std.mem.startsWith(u8, Method.method, "engine_");
+        const full = if (fork) "[{},{}]" else "[{},\"latest\"]";
+        try roundTrip(Method.Params, "[{}]");
+        try roundTrip(Method.Params, full);
+        try reject(Method.Params, "[]");
+        try reject(Method.Params, "[{},null]");
+        try reject(Method.Params, "[{},{},{}]");
+    }
+    // A missing required flag follows the same rule as the TS tuple.
+    const count = @import("eth/getBlockTransactionCountByNumber/eth_getBlockTransactionCountByNumber.zig");
+    try roundTrip(count.Params, "[]");
+    try roundTrip(count.Params, "[\"latest\"]");
+    try reject(count.Params, "[null]");
+    try reject(count.Params, "[\"latest\",\"latest\"]");
+    try roundTrip(eth.ChainId.Params, "[]");
+    for ([_][]const u8{ "[1]", "1", "\"latest\"", "{}", "true", "null" }) |bad| {
+        try reject(eth.ChainId.Params, bad);
+    }
+}
+
+test "canonical lowercase, quantity overflow and width bounds" {
+    try roundTrip(types.Quantity, "\"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"");
+    for ([_][]const u8{
+        "0x10000000000000000000000000000000000000000000000000000000000000000",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "0x10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    }) |oversized| {
+        try testing.expectError(error.QuantityOverflow, types.Quantity.fromString(oversized));
+        try testing.expectError(error.UnexpectedToken, std.json.parseFromValue(types.Quantity, testing.allocator, .{ .string = oversized }, .{}));
+    }
+    try testing.expectError(error.LeadingZero, types.Quantity.fromString("0x00"));
+    try testing.expectError(error.InvalidHexCharacter, types.Quantity.fromString("0x1A"));
+    try testing.expectError(error.InvalidHexCharacter, types.Hash.fromString("0xABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"));
+    for ([_][]const u8{ "0x00", "0x01", "0x0400", "0x1A", "0x1g", "1024", "-0x1", " 0x1", "0x1\n" }) |bad| {
+        try testing.expectError(error.UnexpectedToken, std.json.parseFromValue(types.Quantity, testing.allocator, .{ .string = bad }, .{}));
+    }
+    try reject(types.Hash, "\"0xABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789\"");
+    const range = @import("engine/getPayloadBodiesByRangeV1/engine_getPayloadBodiesByRangeV1.zig");
+    try roundTrip(range.Params, "[\"0xffffffffffffffff\",\"0xffffffffffffffff\"]");
+    try reject(range.Params, "[\"0x10000000000000000\",\"0x1\"]");
+    try reject(range.Params, "[\"0x1\",\"0x10000000000000000\"]");
 }
 
 test "multi-word parameter names - Params JSON serialization" {
@@ -246,7 +366,6 @@ test "eth_blockNumber - empty Params JSON serialization" {
     var stringify: std.json.Stringify = .{ .writer = writer };
     try params.jsonStringify(&stringify);
 
-    // Empty params serialize as empty object (JSON-RPC 2.0 standard)
     try testing.expectEqualStrings("[]", out.written());
 }
 
@@ -259,11 +378,7 @@ test "JSON roundtrip - Address" {
 
     try testing.expectEqualStrings("\"0x742d35cc6634c0532925a3b844bc9e7595f0beb0\"", json_str);
 
-    // Manual deserialization (custom types don't work with parseFromSlice)
-    const addr = try types.Address.fromString(json_str[1 .. json_str.len - 1]); // Remove quotes
-    const addr_str = try addr.toString(testing.allocator);
-    defer testing.allocator.free(addr_str);
-    try testing.expectEqualStrings("0x742d35cc6634c0532925a3b844bc9e7595f0beb0", addr_str);
+    try roundTrip(types.Address, json_str);
 }
 
 test "JSON roundtrip - Quantity" {
@@ -275,9 +390,7 @@ test "JSON roundtrip - Quantity" {
 
     try testing.expectEqualStrings("\"0x2a\"", json_str);
 
-    // Manual deserialization (Zig's JSON parser has issues with u256)
-    const value = try types.Quantity.fromString(json_str[1 .. json_str.len - 1]); // Remove quotes
-    try testing.expectEqual(@as(u256, 42), value.value);
+    try roundTrip(types.Quantity, json_str);
 }
 
 test "Quantity - encodes minimal hex at digit boundaries up to u256 max" {

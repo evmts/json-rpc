@@ -1,6 +1,6 @@
 // Compiled, never run, by declarations.test.ts. Imports the package by name so
 // that its `exports` map is resolved the way a consumer resolves it.
-import type { Address, Hash, Hex, JsonRpcParams, JsonRpcRequestFn, JsonRpcResult, Quantity } from '@tevm/json-rpc'
+import type { Address, Hash, Hex, JsonRpcMethod, JsonRpcParams, JsonRpcRequest, JsonRpcRequestFn, JsonRpcResult, Quantity } from '@tevm/json-rpc'
 import { EthMethod, eth_getBalance, types } from '@tevm/json-rpc'
 
 declare const request: JsonRpcRequestFn
@@ -42,6 +42,8 @@ export async function nullableResults() {
 }
 
 export async function optionalParams() {
+  const balance = await request({ method: 'eth_getBalance', params: [address, 'latest'] })
+  assert<Equal<typeof balance, Quantity>>()
   await request({ method: 'eth_chainId' })
   await request({ method: 'eth_call', params: [{ to: address }] })
   await request({ method: 'eth_call', params: [{ to: address }, 'latest'] })
@@ -58,4 +60,31 @@ export async function optionalParams() {
 export async function engineEnums() {
   const { status } = await request({ method: 'engine_newPayloadV4', params: {} as JsonRpcParams<'engine_newPayloadV4'> })
   assert<Equal<typeof status, 'VALID' | 'INVALID' | 'SYNCING' | 'ACCEPTED'>>()
+}
+
+export function batches() {
+  type Pair = JsonRpcRequest<'eth_chainId' | 'eth_getBalance'>
+  const pair = (_: Pair) => {}
+  const all = (_: JsonRpcRequest<JsonRpcMethod>) => {}
+  pair({ method: 'eth_chainId' })
+  pair({ method: 'eth_getBalance', params: [address, 'latest'] })
+  // @ts-expect-error - balance needs its own tuple
+  pair({ method: 'eth_getBalance' })
+  // @ts-expect-error - chainId takes no address
+  pair({ method: 'eth_chainId', params: [address, 'latest'] })
+  // @ts-expect-error - the full union must also preserve correlation
+  all({ method: 'eth_getBalance' })
+  // @ts-expect-error - balance params on chainId
+  all({ method: 'eth_chainId', params: [address, 'latest'] })
+}
+
+export async function boundedInputs() {
+  const method = 'engine_getPayloadBodiesByRangeV1'
+  const max = types.Uint64('0xffffffffffffffff')
+  const unbounded = types.Quantity('0x10000000000000000')
+  await request({ method, params: [max, max] })
+  // @ts-expect-error - start must be checked as a uint64
+  await request({ method, params: [unbounded, max] })
+  // @ts-expect-error - count must be checked as a uint64
+  await request({ method, params: [max, unbounded] })
 }

@@ -4,7 +4,7 @@
  * Uses @tevm/primitives for type compatibility across the ecosystem.
  */
 
-import { InvalidParamsError } from './JsonRpcError.js'
+import { formatInvalidValue, InvalidParamsError } from './JsonRpcError.js'
 
 /**
  * @typedef {import('./Hex.js').Hex} Hex
@@ -82,8 +82,30 @@ export function isQuantity(quantity) {
 export const Quantity = (quantity) => {
   if (!isQuantity(quantity)) {
     throw InvalidParamsError(
-      `Invalid quantity: expected lowercase hex string with no leading zeros (0x0 or 0x[1-9a-f][0-9a-f]*), got "${quantity}"`
+      `Invalid quantity: expected lowercase hex string with no leading zeros (0x0 or 0x[1-9a-f][0-9a-f]*), got "${formatInvalidValue(quantity)}"`
     )
   }
   return /** @type {Quantity} */ (quantity)
+}
+
+/** @param {unknown} value */
+export function isUint64(value) {
+  return isQuantity(value) && value.length <= 18
+}
+
+/** @param {unknown} value */
+export function isUint256(value) {
+  return isQuantity(value) && value.length <= 66
+}
+
+/** @param {Hex} value */
+export function Uint64(value) {
+  if (!isUint64(value)) throw InvalidParamsError('Expected a uint64 quantity, got "' + formatInvalidValue(value) + '"')
+  return value
+}
+
+/** @param {Hex} value */
+export function Uint256(value) {
+  if (!isUint256(value)) throw InvalidParamsError('Expected a uint256 quantity, got "' + formatInvalidValue(value) + '"')
+  return value
 }

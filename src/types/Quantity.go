@@ -37,6 +37,9 @@ func (q Quantity) String() string {
 
 // MarshalJSON implements json.Marshaler.
 func (q Quantity) MarshalJSON() ([]byte, error) {
+	if err := q.Validate(); err != nil {
+		return nil, err
+	}
 	return json.Marshal(string(q))
 }
 

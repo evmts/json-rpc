@@ -61,6 +61,9 @@ func (b BlockTag) String() string {
 
 // MarshalJSON implements json.Marshaler.
 func (b BlockTag) MarshalJSON() ([]byte, error) {
+	if err := b.Validate(); err != nil {
+		return nil, err
+	}
 	return json.Marshal(string(b))
 }
 

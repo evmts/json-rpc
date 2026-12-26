@@ -42,7 +42,7 @@ pub const BlockSpec = union(enum) {
         return error.InvalidBlockSpec;
     }
 
-    /// Serialize to JSON using Zig 0.15 API
+    /// Serialize to JSON
     pub fn jsonStringify(self: BlockSpec, jws: *std.json.Stringify) !void {
         switch (self) {
             .number => |qty| try qty.jsonStringify(jws),
@@ -51,11 +51,11 @@ pub const BlockSpec = union(enum) {
         }
     }
 
-    /// Deserialize from JSON using Zig 0.15 API
+    /// Deserialize from JSON
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !BlockSpec {
         _ = allocator;
         _ = options;
         if (source != .string) return error.UnexpectedToken;
-        return try fromString(source.string);
+        return fromString(source.string) catch error.UnexpectedToken;
     }
 };

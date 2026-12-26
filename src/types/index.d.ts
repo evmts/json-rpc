@@ -19,6 +19,13 @@ export declare function isQuantity(quantity: unknown): quantity is Quantity
 /** Validates and brands a quantity. Throws an `InvalidParamsError` if it is not valid. */
 export declare const Quantity: (quantity: Hex) => Quantity
 
+export type Uint64 = Quantity & { readonly __bits: 64 }
+export type Uint256 = Quantity & { readonly __bits: 256 }
+export declare function isUint64(value: unknown): value is Uint64
+export declare function isUint256(value: unknown): value is Uint256
+export declare function Uint64(value: Hex): Uint64
+export declare function Uint256(value: Hex): Uint256
+
 export declare const BlockTag: {
   readonly earliest: 'earliest'
   readonly finalized: 'finalized'

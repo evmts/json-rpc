@@ -90,6 +90,11 @@ pub fn build(b: *std.Build) void {
     const generate_step = b.step("generate", "Generate method JSON files from OpenRPC spec");
     generate_step.dependOn(&run_generate.step);
 
+    // Compile consumers only after the staged generation has finished, even
+    // when generate and test are selected in one invocation. Clean remains
+    // a separate maintenance command and is never part of regeneration.
+    mod_tests.step.dependOn(generate_step);
+
     // Test the generator's own helpers as part of the main test step
     const generate_tests = b.addTest(.{
         .root_module = generate_mod,
@@ -109,6 +114,7 @@ pub fn build(b: *std.Build) void {
     // Test JavaScript step
     const test_js_step = b.step("test-js", "Run JavaScript tests");
     const run_bun_test = b.addSystemCommand(&.{ "bun", "test", "src" });
+    run_bun_test.step.dependOn(generate_step);
     run_bun_test.setCwd(b.path("."));
     test_js_step.dependOn(&run_bun_test.step);
 

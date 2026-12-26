@@ -8,20 +8,16 @@ const std = @import("std");
 const Value = std.json.Value;
 const Writer = std.Io.Writer;
 
-pub const Error = Writer.Error;
+pub const Error = Writer.Error || error{ InvalidMethod, InvalidParameter };
 
-const address_pattern = "^0x[0-9a-fA-F]{40}$";
-const hash_pattern = "^0x[0-9a-f]{64}$";
-/// Shared prefix of the unbounded and bounded (uint64, uint256) quantity patterns.
-const quantity_prefix = "^0x(0|[1-9a-f][0-9a-f]";
-
-const block_tags = [_][]const u8{ "earliest", "finalized", "safe", "latest", "pending" };
+const wire = @import("schema.zig");
 
 /// Write the declaration file for a single method.
 pub fn writeMethod(writer: *Writer, method: Value) Error!void {
-    const name = method.object.get("name").?.string;
+    if (method != .object) return error.InvalidMethod;
+    const name = stringField(method, "name") orelse return error.InvalidMethod;
 
-    try writer.writeAll("import type { Address, BlockTag, Hash, Hex, Quantity } from '../../types/index.js'\n\n");
+    try writer.writeAll("import type { Address, BlockTag, Hash, Hex, Quantity, Uint64, Uint256 } from '../../types/index.js'\n\n");
     try writer.writeAll("/** The JSON-RPC method name */\n");
     try writer.print("export declare const method: '{s}'\n\n", .{name});
 
@@ -50,23 +46,19 @@ fn writeParams(writer: *Writer, params: ?Value) Error!void {
     if (items.len == 0) return writer.writeAll("[]");
 
     // A tuple element may only be optional when every later element is too.
-    var first_optional = items.len;
-    while (first_optional > 0 and !isRequired(items[first_optional - 1])) first_optional -= 1;
+    const first_optional = wire.minArity(items);
 
     try writer.writeAll("[\n");
     for (items, 0..) |param, i| {
+        if (param != .object) return error.InvalidParameter;
+        const name = stringField(param, "name") orelse return error.InvalidParameter;
         try writeIndent(writer, 1);
-        try writeLabel(writer, param.object.get("name").?.string);
+        try writeLabel(writer, name);
         try writer.writeAll(if (i >= first_optional) "?: " else ": ");
         try writeType(writer, param.object.get("schema") orelse .null, 1);
         try writer.writeAll(",\n");
     }
     try writer.writeAll("]");
-}
-
-fn isRequired(param: Value) bool {
-    const required = param.object.get("required") orelse return false;
-    return required == .bool and required.bool;
 }
 
 /// Write the TypeScript type for a JSON Schema.
@@ -162,9 +154,11 @@ fn writeNamedType(writer: *Writer, schema: Value, name: []const u8, depth: usize
 
 fn writeString(writer: *Writer, maybe_pattern: ?[]const u8) Error!void {
     const pattern = maybe_pattern orelse return writer.writeAll("string");
-    if (std.mem.eql(u8, pattern, address_pattern)) return writer.writeAll("Address");
-    if (std.mem.eql(u8, pattern, hash_pattern)) return writer.writeAll("Hash");
-    if (std.mem.startsWith(u8, pattern, quantity_prefix)) return writer.writeAll("Quantity");
+    const kind = wire.stringKind(pattern);
+    switch (kind) {
+        .Address, .Hash, .Quantity, .Uint64, .Uint256 => return writer.writeAll(@tagName(kind)),
+        else => {},
+    }
     if (hexLiteral(pattern)) |literal| return writer.print("'{s}'", .{literal});
     try writer.writeAll(if (std.mem.startsWith(u8, pattern, "^0x")) "Hex" else "string");
 }
@@ -228,21 +222,13 @@ fn writeDictionary(writer: *Writer, schema: Value, depth: usize) Error!void {
 
 fn writeEnum(writer: *Writer, values: []const Value) Error!void {
     if (values.len == 0) return writer.writeAll("never");
-    if (isBlockTagEnum(values)) return writer.writeAll("BlockTag");
+    if (wire.isBlockTagEnum(values)) return writer.writeAll("BlockTag");
     try writer.writeAll("(");
     for (values, 0..) |value, i| {
         if (i > 0) try writer.writeAll(" | ");
         try writeLiteral(writer, value);
     }
     try writer.writeAll(")");
-}
-
-fn isBlockTagEnum(values: []const Value) bool {
-    if (values.len != block_tags.len) return false;
-    for (block_tags) |tag| {
-        if (!contains(values, tag)) return false;
-    }
-    return true;
 }
 
 fn writeLiteral(writer: *Writer, value: Value) Error!void {
@@ -266,7 +252,12 @@ fn isIdentifier(name: []const u8) bool {
 }
 
 /// Write a tuple label in camelCase: `Hydrated transactions` becomes `hydratedTransactions`.
-fn writeLabel(writer: *Writer, name: []const u8) Error!void {
+pub fn writeLabel(writer: *Writer, name: []const u8) Error!void {
+    // Tuple labels may be keywords, but prefix reserved binding names for
+    // consumers that generate function signatures from the labels.
+    for ([_][]const u8{ "class", "const", "default", "function", "new", "return", "var", "let", "this", "type" }) |word| {
+        if (std.ascii.eqlIgnoreCase(name, word)) try writer.writeByte('_');
+    }
     var wrote_any = false;
     var at_boundary = false;
     for (name) |c| {
@@ -287,7 +278,7 @@ fn writeLabel(writer: *Writer, name: []const u8) Error!void {
 }
 
 /// Write text on one line, without letting it close the surrounding comment.
-fn writeCommentText(writer: *Writer, text: []const u8) Error!void {
+pub fn writeCommentText(writer: *Writer, text: []const u8) Error!void {
     var previous: u8 = 0;
     for (text) |c| {
         if (previous == '*' and c == '/') try writer.writeByte('\\');
@@ -344,7 +335,8 @@ test "string patterns map to the narrowest known type" {
     try expectType("Address", "{\"type\":\"string\",\"pattern\":\"^0x[0-9a-fA-F]{40}$\"}");
     try expectType("Hash", "{\"type\":\"string\",\"pattern\":\"^0x[0-9a-f]{64}$\"}");
     try expectType("Quantity", "{\"type\":\"string\",\"pattern\":\"^0x(0|[1-9a-f][0-9a-f]*)$\"}");
-    try expectType("Quantity", "{\"type\":\"string\",\"pattern\":\"^0x(0|[1-9a-f][0-9a-f]{0,15})$\"}");
+    try expectType("Uint64", "{\"type\":\"string\",\"pattern\":\"^0x(0|[1-9a-f][0-9a-f]{0,15})$\"}");
+    try expectType("Uint256", "{\"type\":\"string\",\"pattern\":\"^0x(0|[1-9a-f][0-9a-f]{0,63})$\"}");
     try expectType("'0x2'", "{\"type\":\"string\",\"pattern\":\"^0x2$\"}");
     // Same digit counts as Address and Hash in a range: arbitrary bytes, not a hash.
     try expectType("Hex", "{\"type\":\"string\",\"pattern\":\"^0x[0-9a-f]{0,64}$\"}");
@@ -398,5 +390,13 @@ test "params are labeled tuples and only trailing params are optional" {
     try expectParams("[\n  a: boolean,\n  b: number,\n]",
         \\[{"name":"a","required":false,"schema":{"type":"boolean"}},
         \\{"name":"b","required":true,"schema":{"type":"number"}}]
+    );
+}
+
+test "tuple labels handle punctuation, digits and reserved names" {
+    try expectParams("[\n  param?: boolean,\n  _2ndParam?: number,\n  _return?: string,\n]",
+        \\[{"name":"---","schema":{"type":"boolean"}},
+        \\{"name":"2nd param","schema":{"type":"number"}},
+        \\{"name":"return","schema":{"type":"string"}}]
     );
 }

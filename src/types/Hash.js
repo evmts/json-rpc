@@ -4,7 +4,7 @@
  * Uses @tevm/primitives for type compatibility across the ecosystem.
  */
 
-import { InvalidParamsError } from './JsonRpcError.js'
+import { formatInvalidValue, InvalidParamsError } from './JsonRpcError.js'
 
 /**
  * @typedef {import('./Hex.js').Hex} Hex
@@ -78,7 +78,7 @@ export function isHash(hash) {
 export const Hash = (hash) => {
   if (!isHash(hash)) {
     throw InvalidParamsError(
-      `Invalid 32-byte hash: expected lowercase hex string (0x followed by 64 hex characters), got "${hash}"`
+      `Invalid 32-byte hash: expected lowercase hex string (0x followed by 64 hex characters), got "${formatInvalidValue(hash)}"`
     )
   }
   return /** @type {Hash} */ (hash)

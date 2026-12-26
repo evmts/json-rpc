@@ -35,16 +35,16 @@ pub const BlockTag = enum {
         return error.InvalidBlockTag;
     }
 
-    /// Serialize to JSON using Zig 0.15 API
+    /// Serialize to JSON
     pub fn jsonStringify(self: BlockTag, jws: *std.json.Stringify) !void {
         try jws.write(self.toString());
     }
 
-    /// Deserialize from JSON using Zig 0.15 API
+    /// Deserialize from JSON
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !BlockTag {
         _ = allocator;
         _ = options;
         if (source != .string) return error.UnexpectedToken;
-        return try fromString(source.string);
+        return fromString(source.string) catch error.UnexpectedToken;
     }
 };

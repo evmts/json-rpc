@@ -225,3 +225,12 @@ export const LimitExceededError = (message, cause) =>
  */
 export const VersionNotSupportedError = (message, cause) =>
   new JsonRpcError('VersionNotSupportedError', message, JsonRpcErrorCode.VERSION_NOT_SUPPORTED, cause)
+
+/** Keep conversion failures from masking the JSON-RPC error. @param {unknown} value */
+export function formatInvalidValue(value) {
+  try {
+    return String(value)
+  } catch {
+    return '<unprintable>'
+  }
+}

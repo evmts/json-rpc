@@ -6,7 +6,7 @@
 export * from './Hex.js'
 export { Address, isAddress } from './Address.js'
 export { Hash, isHash } from './Hash.js'
-export { Quantity, isQuantity } from './Quantity.js'
+export { Quantity, isQuantity, Uint64, isUint64, Uint256, isUint256 } from './Quantity.js'
 export { BlockTag } from './BlockTag.js'
 export * from './BlockSpec.js'
 export { JsonRpcError, JsonRpcErrorCode } from './JsonRpcError.js'

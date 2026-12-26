@@ -34,6 +34,9 @@ func (h Hash) String() string {
 
 // MarshalJSON implements json.Marshaler.
 func (h Hash) MarshalJSON() ([]byte, error) {
+	if err := h.Validate(); err != nil {
+		return nil, err
+	}
 	return json.Marshal(string(h))
 }
 

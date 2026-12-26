@@ -1,4 +1,6 @@
 const std = @import("std");
+const outputs = @import("outputs.zig");
+const wire = @import("schema.zig");
 const typescript = @import("typescript.zig");
 
 const MethodInfo = struct {
@@ -8,27 +10,135 @@ const MethodInfo = struct {
     json_value: std.json.Value,
 };
 
+const Value = std.json.Value;
+
+fn validateSchema(schema: Value) error{InvalidSchema}!void {
+    if (schema != .object) return error.InvalidSchema;
+    for ([_][]const u8{ "pattern", "title" }) |key| {
+        if (schema.object.get(key)) |field| {
+            if (field != .string) return error.InvalidSchema;
+        }
+    }
+    for ([_][]const u8{ "type", "required", "enum" }) |key| {
+        const field = schema.object.get(key) orelse continue;
+        if (std.mem.eql(u8, key, "type") and field == .string) continue;
+        if (field != .array) return error.InvalidSchema;
+        if (!std.mem.eql(u8, key, "enum")) {
+            for (field.array.items) |item| {
+                if (item != .string) return error.InvalidSchema;
+            }
+        }
+    }
+    for ([_][]const u8{ "oneOf", "anyOf", "allOf" }) |key| {
+        const members = schema.object.get(key) orelse continue;
+        if (members != .array or members.array.items.len == 0) return error.InvalidSchema;
+        for (members.array.items) |child| try validateSchema(child);
+    }
+    for ([_][]const u8{ "properties", "patternProperties" }) |key| {
+        const fields = schema.object.get(key) orelse continue;
+        if (fields != .object) return error.InvalidSchema;
+        for (fields.object.values()) |child| try validateSchema(child);
+    }
+    if (schema.object.get("items")) |items| try validateSchema(items);
+    if (schema.object.get("additionalProperties")) |extra| {
+        if (extra != .bool) try validateSchema(extra);
+    }
+}
+
+fn validateMethod(arena: std.mem.Allocator, method: Value) ![]const u8 {
+    if (method != .object) return error.InvalidMethod;
+    const name = method.object.get("name") orelse return error.MissingMethodName;
+    if (name != .string) return error.InvalidMethodName;
+    var parts = std.mem.splitScalar(u8, name.string, '_');
+    const ns = parts.next() orelse return error.InvalidMethodName;
+    const part = parts.rest();
+    if (!outputs.isNamespace(ns) or part.len == 0) return error.InvalidMethodName;
+    for (part) |c| {
+        if (!std.ascii.isAlphanumeric(c) and c != '_') return error.InvalidMethodName;
+    }
+    errdefer std.debug.print("Invalid OpenRPC method {s}\n", .{name.string});
+    if (method.object.get("summary")) |summary| {
+        if (summary != .string) return error.InvalidSummary;
+    }
+    const params = method.object.get("params") orelse return error.MissingParams;
+    if (params != .array) return error.InvalidParams;
+    var zig_names = std.StringHashMap(void).init(arena);
+    var go_names = std.StringHashMap(void).init(arena);
+    var labels = std.StringHashMap(void).init(arena);
+    for (params.array.items, 0..) |param, i| {
+        errdefer std.debug.print("Invalid parameter {d}\n", .{i});
+        if (param != .object) return error.InvalidParameter;
+        const field = param.object.get("name") orelse return error.MissingParameterName;
+        if (field != .string) return error.InvalidParameterName;
+        if (param.object.get("required")) |required| {
+            if (required != .bool) return error.InvalidRequired;
+        }
+        try validateSchema(param.object.get("schema") orelse return error.MissingSchema);
+        var label: std.Io.Writer.Allocating = .init(arena);
+        try typescript.writeLabel(&label.writer, field.string);
+        if ((try zig_names.getOrPut(try toSnakeCase(arena, field.string))).found_existing or
+            (try go_names.getOrPut(try toPascalCase(arena, field.string))).found_existing or
+            (try labels.getOrPut(label.written())).found_existing)
+            return error.DuplicateParameter;
+    }
+    const result = method.object.get("result") orelse return error.MissingResult;
+    if (result != .object) return error.InvalidResult;
+    try validateSchema(result.object.get("schema") orelse return error.MissingSchema);
+    return name.string;
+}
+
+fn validateDocument(allocator: std.mem.Allocator, root: Value) !std.json.Array {
+    if (root != .object) return error.InvalidDocument;
+    const methods = root.object.get("methods") orelse return error.NoMethodsFound;
+    if (methods != .array or methods.array.items.len == 0) return error.InvalidMethods;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var names = std.StringHashMap(void).init(arena);
+    for (methods.array.items, 0..) |method, i| {
+        errdefer std.debug.print("Invalid methods[{d}]\n", .{i});
+        const name = try validateMethod(arena, method);
+        // Case-insensitive filesystems and PascalCase Go constants must agree.
+        const normalized = try toPascalCase(arena, name);
+        for (normalized) |*c| c.* = std.ascii.toLower(c.*);
+        if ((try names.getOrPut(normalized)).found_existing) return error.DuplicateMethod;
+    }
+    return methods.array;
+}
+
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const io = init.io;
 
     // Read the OpenRPC specification
-    const spec_content = try std.Io.Dir.cwd().readFileAlloc(
+    const spec_content = std.Io.Dir.cwd().readFileAlloc(
         io,
         "execution-apis/openrpc.json",
         allocator,
         .limited(100 * 1024 * 1024),
-    );
+    ) catch |err| {
+        std.debug.print("Cannot read execution-apis/openrpc.json. Build the pinned specification with bun run build:spec in execution-apis first.\n", .{});
+        return err;
+    };
     defer allocator.free(spec_content);
 
     // Parse JSON
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, spec_content, .{});
     defer parsed.deinit();
 
-    const root = parsed.value;
-    const methods = root.object.get("methods") orelse return error.NoMethodsFound;
-    const methods_array = methods.array;
+    try generate(io, allocator, std.Io.Dir.cwd(), parsed.value);
+}
 
+fn generate(io: std.Io, allocator: std.mem.Allocator, root: std.Io.Dir, document: Value) !void {
+    const methods_array = try validateDocument(allocator, document);
+    const stage = try outputs.begin(io, root);
+    var keep = false;
+    const result = emitAndInstall(io, allocator, root, stage, methods_array, &keep);
+    try outputs.finish(io, root, stage, keep);
+    try result;
+}
+
+fn emitAndInstall(io: std.Io, allocator: std.mem.Allocator, root: std.Io.Dir, stage: std.Io.Dir, methods_array: std.json.Array, keep: *bool) !void {
     std.debug.print("Processing {d} methods...\n", .{methods_array.items.len});
 
     // Collect methods by namespace
@@ -78,13 +188,13 @@ pub fn main(init: std.process.Init) !void {
             const method_dir_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}", .{ namespace, method_part });
             defer allocator.free(method_dir_path);
 
-            try std.Io.Dir.cwd().createDirPath(io, method_dir_path);
+            try stage.createDirPath(io, method_dir_path);
 
             // Write JSON spec file
             const json_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.json", .{ namespace, method_part, method_name });
             defer allocator.free(json_path);
 
-            const json_file = try std.Io.Dir.cwd().createFile(io, json_path, .{});
+            const json_file = try stage.createFile(io, json_path, .{});
             defer json_file.close(io);
 
             // Write JSON by formatting the method value using the standard library
@@ -99,7 +209,7 @@ pub fn main(init: std.process.Init) !void {
             const zig_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.zig", .{ namespace, method_part, method_name });
             defer allocator.free(zig_path);
 
-            const zig_file = try std.Io.Dir.cwd().createFile(io, zig_path, .{});
+            const zig_file = try stage.createFile(io, zig_path, .{});
             defer zig_file.close(io);
 
             try generateZigStruct(io, allocator, method, struct_name, method_name, zig_file);
@@ -108,16 +218,16 @@ pub fn main(init: std.process.Init) !void {
             const js_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.js", .{ namespace, method_part, method_name });
             defer allocator.free(js_path);
 
-            const js_file = try std.Io.Dir.cwd().createFile(io, js_path, .{});
+            const js_file = try stage.createFile(io, js_path, .{});
             defer js_file.close(io);
 
-            try generateJavaScriptWithJSDoc(io, allocator, method, method_name, js_file);
+            try generateJavaScriptWithJSDoc(io, method, method_name, js_file);
 
             // Write TypeScript declaration file
             const dts_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.d.ts", .{ namespace, method_part, method_name });
             defer allocator.free(dts_path);
 
-            const dts_file = try std.Io.Dir.cwd().createFile(io, dts_path, .{});
+            const dts_file = try stage.createFile(io, dts_path, .{});
             defer dts_file.close(io);
 
             var dts_buffer: [4096]u8 = undefined;
@@ -129,7 +239,7 @@ pub fn main(init: std.process.Init) !void {
             const go_path = try std.fmt.allocPrint(allocator, "src/{s}/{s}/{s}.go", .{ namespace, method_part, method_name });
             defer allocator.free(go_path);
 
-            const go_file = try std.Io.Dir.cwd().createFile(io, go_path, .{});
+            const go_file = try stage.createFile(io, go_path, .{});
             defer go_file.close(io);
 
             try generateGoStruct(io, allocator, method, struct_name, method_name, go_file);
@@ -138,10 +248,10 @@ pub fn main(init: std.process.Init) !void {
         }
 
         // Generate methods.js, methods.d.ts, methods.zig, and methods.go for this namespace
-        try generateNamespaceMethodsJS(io, allocator, namespace, method_list.items);
-        try generateNamespaceMethodsDts(io, allocator, namespace, method_list.items);
-        try generateNamespaceMethodsZig(io, allocator, namespace, method_list.items);
-        try generateNamespaceMethodsGo(io, allocator, namespace, method_list.items);
+        try generateNamespaceMethodsJS(io, stage, allocator, namespace, method_list.items);
+        try generateNamespaceMethodsDts(io, stage, allocator, namespace, method_list.items);
+        try generateNamespaceMethodsZig(io, stage, allocator, namespace, method_list.items);
+        try generateNamespaceMethodsGo(io, stage, allocator, namespace, method_list.items);
     }
 
     // Generate root JsonRpc.js, JsonRpc.d.ts, and JsonRpc.zig
@@ -153,11 +263,12 @@ pub fn main(init: std.process.Init) !void {
         try namespace_list.append(allocator, ns.*);
     }
 
-    try generateRootJsonRpcJS(io, allocator, namespace_list.items);
-    try generateRootJsonRpcDts(io, allocator, namespace_list.items);
-    try generateRootJsonRpcZig(io, allocator, namespace_list.items);
-    try generateRootJsonRpcGo(io, namespace_list.items);
+    try generateRootJsonRpcJS(io, stage, allocator, namespace_list.items);
+    try generateRootJsonRpcDts(io, stage, allocator, namespace_list.items);
+    try generateRootJsonRpcZig(io, stage, allocator, namespace_list.items);
+    try generateRootJsonRpcGo(io, stage, namespace_list.items);
 
+    try outputs.install(io, root, stage, keep);
     std.debug.print("\nDone! Processed {d} methods across {d} namespaces.\n", .{ methods_array.items.len, namespaces.count() });
 }
 
@@ -178,6 +289,9 @@ fn toPascalCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
         }
     }
 
+    if (result.items.len == 0 or std.ascii.isDigit(result.items[0]) or
+        std.mem.eql(u8, result.items, "MarshalJSON") or std.mem.eql(u8, result.items, "UnmarshalJSON"))
+        return std.fmt.allocPrint(allocator, "Param{s}", .{result.items});
     return result.toOwnedSlice(allocator);
 }
 
@@ -194,38 +308,8 @@ fn generateZigStruct(io: std.Io, allocator: std.mem.Allocator, method: std.json.
     if (method.object.get("summary")) |summary| {
         if (summary == .string) {
             try writer.writeAll("/// ");
-            try writer.writeAll(summary.string);
+            try typescript.writeCommentText(writer, summary.string);
             try writer.writeAll("\n");
-        }
-    }
-
-    // Write examples as doc comments
-    if (method.object.get("examples")) |examples| {
-        if (examples == .array and examples.array.items.len > 0) {
-            try writer.writeAll("///\n/// Example:\n");
-            const first_example = examples.array.items[0];
-            if (first_example.object.get("params")) |params| {
-                if (params == .array) {
-                    for (params.array.items) |param| {
-                        if (param.object.get("name")) |name| {
-                            if (param.object.get("value")) |value| {
-                                try writer.writeAll("/// ");
-                                try writer.writeAll(name.string);
-                                try writer.writeAll(": ");
-                                try writeJsonValue(value, writer);
-                                try writer.writeAll("\n");
-                            }
-                        }
-                    }
-                }
-            }
-            if (first_example.object.get("result")) |result| {
-                if (result.object.get("value")) |value| {
-                    try writer.writeAll("/// Result: ");
-                    try writeJsonValue(value, writer);
-                    try writer.writeAll("\n");
-                }
-            }
         }
     }
 
@@ -262,26 +346,20 @@ fn generateParamsStruct(allocator: std.mem.Allocator, params: std.json.Array, me
     try writer.writeAll("`\n");
     try writer.writeAll("pub const Params = struct {\n");
 
-    for (params.items) |param| {
-        const param_name = param.object.get("name").?.string;
+    const min = wire.minArity(params.items);
+    for (params.items, 0..) |param, i| {
         const schema = param.object.get("schema").?;
-
-        // Write doc comment for field
         if (schema.object.get("title")) |title| {
             try writer.writeAll("    /// ");
-            try writer.writeAll(title.string);
+            try typescript.writeCommentText(writer, title.string);
             try writer.writeAll("\n");
         }
-
-        // Determine field type
-        const field_name = try toSnakeCase(allocator, param_name);
+        const field_name = try toSnakeCase(allocator, param.object.get("name").?.string);
         defer allocator.free(field_name);
-
-        const field_type = try inferZigType(schema);
-        try writer.writeAll("    ");
-        try writer.writeAll(field_name);
-        try writer.writeAll(": ");
-        try writer.writeAll(field_type);
+        try writer.print("    {s}: ", .{field_name});
+        if (i >= min) try writer.writeAll("?");
+        try wire.writeType(writer, schema, .zig);
+        if (i >= min) try writer.writeAll(" = null");
         try writer.writeAll(",\n");
     }
 
@@ -289,11 +367,11 @@ fn generateParamsStruct(allocator: std.mem.Allocator, params: std.json.Array, me
     if (params.items.len == 0) {
         try writer.writeAll("\n    pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {\n");
         try writer.writeAll("        _ = self;\n");
-        try writer.writeAll("        try jws.write(.{});\n");
+        try writer.writeAll("        try jws.beginArray();\n        try jws.endArray();\n");
         try writer.writeAll("    }\n\n");
         try writer.writeAll("    pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {\n");
         try writer.writeAll("        _ = allocator;\n");
-        try writer.writeAll("        _ = source;\n");
+        try writer.writeAll("        if (source != .array or source.array.items.len != 0) return error.UnexpectedToken;\n");
         try writer.writeAll("        _ = options;\n");
         try writer.writeAll("        return Params{};\n");
         try writer.writeAll("    }\n");
@@ -307,9 +385,16 @@ fn generateParamsStruct(allocator: std.mem.Allocator, params: std.json.Array, me
             const field_name = try toSnakeCase(allocator, param_name);
             defer allocator.free(field_name);
 
-            try writer.writeAll("        try jws.write(self.");
-            try writer.writeAll(field_name);
-            try writer.writeAll(");\n");
+            if (i >= min) {
+                if (i > min) {
+                    const prev = try toSnakeCase(allocator, params.items[i - 1].object.get("name").?.string);
+                    defer allocator.free(prev);
+                    try writer.print("        if (self.{s} == null and self.{s} != null) return error.WriteFailed;\n", .{ prev, field_name });
+                }
+                try writer.print("        if (self.{s}) |value| try jws.write(value);\n", .{field_name});
+            } else {
+                try writer.print("        try jws.write(self.{s});\n", .{field_name});
+            }
         }
 
         try writer.writeAll("        try jws.endArray();\n");
@@ -317,7 +402,13 @@ fn generateParamsStruct(allocator: std.mem.Allocator, params: std.json.Array, me
 
         try writer.writeAll("    pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {\n");
         try writer.writeAll("        if (source != .array) return error.UnexpectedToken;\n");
-        try writer.print("        if (source.array.items.len != {d}) return error.InvalidParamCount;\n\n", .{params.items.len});
+        if (min == params.items.len) {
+            try writer.print("        if (source.array.items.len != {d}) return error.UnexpectedToken;\n\n", .{min});
+        } else if (min == 0) {
+            try writer.print("        if (source.array.items.len > {d}) return error.UnexpectedToken;\n\n", .{params.items.len});
+        } else {
+            try writer.print("        if (source.array.items.len < {d} or source.array.items.len > {d}) return error.UnexpectedToken;\n\n", .{ min, params.items.len });
+        }
         try writer.writeAll("        return Params{\n");
 
         for (params.items, 0..) |_, i| {
@@ -327,13 +418,13 @@ fn generateParamsStruct(allocator: std.mem.Allocator, params: std.json.Array, me
             defer allocator.free(field_name);
 
             const schema = param.object.get("schema").?;
-            const field_type = try inferZigType(schema);
-
-            try writer.writeAll("            .");
-            try writer.writeAll(field_name);
-            try writer.writeAll(" = try std.json.innerParseFromValue(");
-            try writer.writeAll(field_type);
-            try writer.print(", allocator, source.array.items[{d}], options),\n", .{i});
+            try writer.print("            .{s} = ", .{field_name});
+            if (i >= min) try writer.print("if (source.array.items.len > {d}) ", .{i});
+            try writer.writeAll("try std.json.innerParseFromValue(");
+            try wire.writeType(writer, schema, .zig);
+            try writer.print(", allocator, source.array.items[{d}], options)", .{i});
+            if (i >= min) try writer.writeAll(" else null");
+            try writer.writeAll(",\n");
         }
 
         try writer.writeAll("        };\n");
@@ -354,13 +445,12 @@ fn generateResultStruct(allocator: std.mem.Allocator, result: std.json.Value, me
 
     if (schema.object.get("title")) |title| {
         try writer.writeAll("    /// ");
-        try writer.writeAll(title.string);
+        try typescript.writeCommentText(writer, title.string);
         try writer.writeAll("\n");
     }
 
-    const result_type = try inferZigType(schema);
     try writer.writeAll("    value: ");
-    try writer.writeAll(result_type);
+    try wire.writeType(writer, schema, .zig);
     try writer.writeAll(",\n\n");
 
     try writer.writeAll("    pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {\n");
@@ -370,53 +460,11 @@ fn generateResultStruct(allocator: std.mem.Allocator, result: std.json.Value, me
     try writer.writeAll("    pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {\n");
     try writer.writeAll("        return Result{\n");
     try writer.writeAll("            .value = try std.json.innerParseFromValue(");
-    try writer.writeAll(result_type);
+    try wire.writeType(writer, schema, .zig);
     try writer.writeAll(", allocator, source, options),\n");
     try writer.writeAll("        };\n");
     try writer.writeAll("    }\n");
     try writer.writeAll("};\n");
-}
-
-fn inferZigType(schema: std.json.Value) ![]const u8 {
-    // Check for anyOf (union types like BlockSpec)
-    if (schema.object.get("anyOf")) |_| {
-        // Check if this looks like a BlockSpec
-        if (schema.object.get("title")) |title| {
-            const title_str = title.string;
-            if (std.mem.indexOf(u8, title_str, "Block") != null) {
-                return "types.BlockSpec";
-            }
-        }
-        return "types.BlockSpec"; // Default for anyOf
-    }
-
-    // Check pattern to determine type
-    if (schema.object.get("pattern")) |pattern| {
-        const pattern_str = pattern.string;
-
-        // Address pattern: ^0x[0-9a-fA-F]{40}$
-        if (std.mem.indexOf(u8, pattern_str, "{40}") != null) {
-            return "types.Address";
-        }
-
-        // Hash pattern: ^0x[0-9a-f]{64}$
-        if (std.mem.indexOf(u8, pattern_str, "{64}") != null) {
-            return "types.Hash";
-        }
-
-        // Quantity pattern: ^0x(0|[1-9a-f][0-9a-f]*)$
-        if (std.mem.indexOf(u8, pattern_str, "[1-9a-f]") != null) {
-            return "types.Quantity";
-        }
-    }
-
-    // Check for enum (likely BlockTag)
-    if (schema.object.get("enum")) |_| {
-        return "types.BlockTag";
-    }
-
-    // Default to Quantity for unrecognized patterns
-    return "types.Quantity";
 }
 
 /// Joins words with `_` and lowercases them. OpenRPC parameter names are free
@@ -437,26 +485,14 @@ fn toSnakeCase(allocator: std.mem.Allocator, str: []const u8) ![]u8 {
         try result.append(allocator, std.ascii.toLower(c));
     }
 
+    if (result.items.len == 0) return allocator.dupe(u8, "param");
+    if (std.ascii.isDigit(result.items[0]) or std.zig.Token.getKeyword(result.items) != null or
+        std.mem.eql(u8, result.items, "type") or std.mem.eql(u8, result.items, "void"))
+        return std.fmt.allocPrint(allocator, "_{s}", .{result.items});
     return result.toOwnedSlice(allocator);
 }
 
-fn writeJsonValue(value: std.json.Value, writer: anytype) !void {
-    switch (value) {
-        .string => |s| {
-            try writer.writeAll("\"");
-            try writer.writeAll(s);
-            try writer.writeAll("\"");
-        },
-        .number_string => |s| try writer.writeAll(s),
-        .float => |f| try writer.print("{d}", .{f}),
-        .integer => |i| try writer.print("{d}", .{i}),
-        .bool => |b| try writer.writeAll(if (b) "true" else "false"),
-        .null => try writer.writeAll("null"),
-        else => try writer.writeAll("..."),
-    }
-}
-
-fn generateJavaScriptWithJSDoc(io: std.Io, allocator: std.mem.Allocator, method: std.json.Value, method_name: []const u8, file: std.Io.File) !void {
+fn generateJavaScriptWithJSDoc(io: std.Io, method: std.json.Value, method_name: []const u8, file: std.Io.File) !void {
     var buffer: [4096]u8 = undefined;
     var file_writer = file.writer(io, &buffer);
     const writer = &file_writer.interface;
@@ -468,187 +504,26 @@ fn generateJavaScriptWithJSDoc(io: std.Io, allocator: std.mem.Allocator, method:
     try writer.writeAll(" JSON-RPC method\n");
     try writer.writeAll(" */\n\n");
 
-    // Write imports as JSDoc typedefs
-    try writer.writeAll("/**\n");
-    try writer.writeAll(" * @typedef {import('../../types/index.js').Address} Address\n");
-    try writer.writeAll(" * @typedef {import('../../types/index.js').Hash} Hash\n");
-    try writer.writeAll(" * @typedef {import('../../types/index.js').Quantity} Quantity\n");
-    try writer.writeAll(" * @typedef {import('../../types/index.js').BlockTag} BlockTag\n");
-    try writer.writeAll(" * @typedef {import('../../types/index.js').BlockSpec} BlockSpec\n");
-    try writer.writeAll(" */\n\n");
-
-    // Write summary as JSDoc comment
+    // Refer to the declaration emitter's positional tuples and result types.
+    // Preserve upstream examples only in the raw JSON documents.
     try writer.writeAll("/**\n");
     if (method.object.get("summary")) |summary| {
-        if (summary == .string) {
-            try writer.writeAll(" * ");
-            try writer.writeAll(summary.string);
-            try writer.writeAll("\n");
-        }
+        try writer.writeAll(" * ");
+        try typescript.writeCommentText(writer, summary.string);
+        try writer.writeAll("\n *\n");
     }
-
-    // Write examples
-    if (method.object.get("examples")) |examples| {
-        if (examples == .array and examples.array.items.len > 0) {
-            try writer.writeAll(" *\n * @example\n");
-            const first_example = examples.array.items[0];
-            if (first_example.object.get("params")) |params| {
-                if (params == .array) {
-                    for (params.array.items) |param| {
-                        if (param.object.get("name")) |name| {
-                            if (param.object.get("value")) |value| {
-                                try writer.writeAll(" * ");
-                                try writer.writeAll(name.string);
-                                try writer.writeAll(": ");
-                                try writeJsonValue(value, writer);
-                                try writer.writeAll("\n");
-                            }
-                        }
-                    }
-                }
-            }
-            if (first_example.object.get("result")) |result| {
-                if (result.object.get("value")) |value| {
-                    try writer.writeAll(" * Result: ");
-                    try writeJsonValue(value, writer);
-                    try writer.writeAll("\n");
-                }
-            }
-        }
-    }
-
-    try writer.writeAll(" *\n");
-    try writer.writeAll(" * Implements the `");
-    try writer.writeAll(method_name);
-    try writer.writeAll("` JSON-RPC method.\n");
-    try writer.writeAll(" */\n\n");
-
-    // Export method name
-    try writer.writeAll("/** The JSON-RPC method name */\n");
-    try writer.writeAll("export const method = '");
-    try writer.writeAll(method_name);
-    try writer.writeAll("'\n\n");
-
-    // Generate Params JSDoc typedef
-    if (method.object.get("params")) |params| {
-        if (params == .array) {
-            try generateJavaScriptParams(allocator, params.array, method_name, writer);
-        }
-    }
-
-    // Generate Result JSDoc typedef
-    if (method.object.get("result")) |result| {
-        try generateJavaScriptResult(allocator, result, method_name, writer);
-    }
-
-    // Write accumulated output to file
+    try writer.print(" * @typedef {{import('../../JsonRpc.js').JsonRpcParams<'{s}'>}} Params\n", .{method_name});
+    try writer.print(" * @typedef {{import('../../JsonRpc.js').JsonRpcResult<'{s}'>}} Result\n", .{method_name});
+    try writer.writeAll(" */\n\n/** The JSON-RPC method name */\n");
+    try writer.print("export const method = '{s}'\n", .{method_name});
     try writer.flush();
 }
 
-fn generateJavaScriptParams(allocator: std.mem.Allocator, params: std.json.Array, method_name: []const u8, writer: anytype) !void {
-    try writer.writeAll("/**\n");
-    try writer.writeAll(" * Parameters for `");
-    try writer.writeAll(method_name);
-    try writer.writeAll("`\n");
-    try writer.writeAll(" *\n");
-    try writer.writeAll(" * @typedef {Object} Params\n");
-
-    for (params.items) |param| {
-        const param_name = param.object.get("name").?.string;
-        const schema = param.object.get("schema").?;
-
-        const field_name = try toSnakeCase(allocator, param_name);
-        defer allocator.free(field_name);
-
-        const field_type = try inferJavaScriptType(schema);
-        try writer.writeAll(" * @property {");
-        try writer.writeAll(field_type);
-        try writer.writeAll("} ");
-        try writer.writeAll(field_name);
-
-        // Add description if available
-        if (schema.object.get("title")) |title| {
-            try writer.writeAll(" - ");
-            try writer.writeAll(title.string);
-        }
-        try writer.writeAll("\n");
-    }
-
-    try writer.writeAll(" */\n\n");
-    try writer.writeAll("export {}\n");
-}
-
-fn generateJavaScriptResult(allocator: std.mem.Allocator, result: std.json.Value, method_name: []const u8, writer: anytype) !void {
-    _ = allocator;
-
-    const schema = result.object.get("schema").?;
-    const result_type = try inferJavaScriptType(schema);
-
-    try writer.writeAll("/**\n");
-    try writer.writeAll(" * Result for `");
-    try writer.writeAll(method_name);
-    try writer.writeAll("`\n");
-
-    if (schema.object.get("title")) |title| {
-        try writer.writeAll(" *\n");
-        try writer.writeAll(" * ");
-        try writer.writeAll(title.string);
-        try writer.writeAll("\n");
-    }
-
-    try writer.writeAll(" *\n");
-    try writer.writeAll(" * @typedef {");
-    try writer.writeAll(result_type);
-    try writer.writeAll("} Result\n");
-    try writer.writeAll(" */\n");
-}
-
-fn inferJavaScriptType(schema: std.json.Value) ![]const u8 {
-    // Check for anyOf (union types like BlockSpec)
-    if (schema.object.get("anyOf")) |_| {
-        if (schema.object.get("title")) |title| {
-            const title_str = title.string;
-            if (std.mem.indexOf(u8, title_str, "Block") != null) {
-                return "BlockSpec";
-            }
-        }
-        return "BlockSpec";
-    }
-
-    // Check pattern to determine type
-    if (schema.object.get("pattern")) |pattern| {
-        const pattern_str = pattern.string;
-
-        // Address pattern: ^0x[0-9a-fA-F]{40}$
-        if (std.mem.indexOf(u8, pattern_str, "{40}") != null) {
-            return "Address";
-        }
-
-        // Hash pattern: ^0x[0-9a-f]{64}$
-        if (std.mem.indexOf(u8, pattern_str, "{64}") != null) {
-            return "Hash";
-        }
-
-        // Quantity pattern: ^0x(0|[1-9a-f][0-9a-f]*)$
-        if (std.mem.indexOf(u8, pattern_str, "[1-9a-f]") != null) {
-            return "Quantity";
-        }
-    }
-
-    // Check for enum (likely BlockTag)
-    if (schema.object.get("enum")) |_| {
-        return "BlockTag";
-    }
-
-    // Default to Quantity
-    return "Quantity";
-}
-
-fn generateNamespaceMethodsJS(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
+fn generateNamespaceMethodsJS(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
     const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.js", .{namespace});
     defer allocator.free(path);
 
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -709,11 +584,11 @@ fn generateNamespaceMethodsJS(io: std.Io, allocator: std.mem.Allocator, namespac
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateNamespaceMethodsDts(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
+fn generateNamespaceMethodsDts(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
     const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.d.ts", .{namespace});
     defer allocator.free(path);
 
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -752,11 +627,11 @@ fn generateNamespaceMethodsDts(io: std.Io, allocator: std.mem.Allocator, namespa
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateNamespaceMethodsZig(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
+fn generateNamespaceMethodsZig(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
     const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.zig", .{namespace});
     defer allocator.free(path);
 
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -832,9 +707,9 @@ fn generateNamespaceMethodsZig(io: std.Io, allocator: std.mem.Allocator, namespa
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateRootJsonRpcJS(io: std.Io, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
+fn generateRootJsonRpcJS(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
     const path = "src/JsonRpc.js";
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -888,9 +763,9 @@ fn generateRootJsonRpcJS(io: std.Io, allocator: std.mem.Allocator, namespaces: [
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateRootJsonRpcDts(io: std.Io, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
+fn generateRootJsonRpcDts(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
     const path = "src/JsonRpc.d.ts";
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -911,7 +786,7 @@ fn generateRootJsonRpcDts(io: std.Io, allocator: std.mem.Allocator, namespaces: 
         \\
         \\// Export primitive types separately
         \\export * as types from './types/index.js'
-        \\export type { Address, BlockSpec, BlockTag, Hash, Hex, Quantity } from './types/index.js'
+        \\export type { Address, BlockSpec, BlockTag, Hash, Hex, Quantity, Uint64, Uint256 } from './types/index.js'
         \\
         \\/** Maps every JSON-RPC method name to its positional params and its result */
         \\export interface JsonRpcSchema extends
@@ -935,12 +810,14 @@ fn generateRootJsonRpcDts(io: std.Io, allocator: std.mem.Allocator, namespaces: 
         \\export type JsonRpcResult<M extends JsonRpcMethod> = JsonRpcSchema[M]['result']
         \\
         \\/** Method and params of a request. `params` may be omitted when the method requires none. */
-        \\export type JsonRpcRequest<M extends JsonRpcMethod> = { method: M } & ([] extends JsonRpcParams<M>
-        \\  ? { params?: JsonRpcParams<M> }
-        \\  : { params: JsonRpcParams<M> })
+        \\export type JsonRpcRequest<M extends JsonRpcMethod> = {
+        \\  [K in M]: { method: K } & ([] extends JsonRpcParams<K>
+        \\    ? { params?: JsonRpcParams<K> }
+        \\    : { params: JsonRpcParams<K> })
+        \\}[M]
         \\
         \\/** EIP-1193 style request function whose params and result follow from the method name */
-        \\export type JsonRpcRequestFn = <M extends JsonRpcMethod>(request: JsonRpcRequest<M>) => Promise<JsonRpcResult<M>>
+        \\export type JsonRpcRequestFn = <M extends JsonRpcMethod>(request: { method: M } & JsonRpcRequest<M>) => Promise<JsonRpcResult<M>>
         \\
     );
 
@@ -948,9 +825,9 @@ fn generateRootJsonRpcDts(io: std.Io, allocator: std.mem.Allocator, namespaces: 
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateRootJsonRpcZig(io: std.Io, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
+fn generateRootJsonRpcZig(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespaces: []const []const u8) !void {
     const path = "src/JsonRpc.zig";
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -1016,49 +893,14 @@ fn generateGoStruct(io: std.Io, allocator: std.mem.Allocator, method: std.json.V
     // Write package declaration
     try writer.print("package {s}\n\n", .{package_name});
 
-    // Write imports
-    try writer.writeAll("import (\n");
-    try writer.writeAll("\t\"encoding/json\"\n");
-    try writer.writeAll("\t\"fmt\"\n\n");
-    try writer.writeAll("\t\"github.com/ethereum/execution-apis/types\"\n");
-    try writer.writeAll(")\n\n");
+    try writer.writeAll("import \"github.com/evmts/json-rpc/src/types\"\n\n");
 
     // Write summary as comment
     if (method.object.get("summary")) |summary| {
         if (summary == .string) {
             try writer.writeAll("// ");
-            try writer.writeAll(summary.string);
+            try typescript.writeCommentText(writer, summary.string);
             try writer.writeAll("\n");
-        }
-    }
-
-    // Write examples as comments
-    if (method.object.get("examples")) |examples| {
-        if (examples == .array and examples.array.items.len > 0) {
-            try writer.writeAll("//\n// Example:\n");
-            const first_example = examples.array.items[0];
-            if (first_example.object.get("params")) |params| {
-                if (params == .array) {
-                    for (params.array.items) |param| {
-                        if (param.object.get("name")) |name| {
-                            if (param.object.get("value")) |value| {
-                                try writer.writeAll("// ");
-                                try writer.writeAll(name.string);
-                                try writer.writeAll(": ");
-                                try writeJsonValue(value, writer);
-                                try writer.writeAll("\n");
-                            }
-                        }
-                    }
-                }
-            }
-            if (first_example.object.get("result")) |result| {
-                if (result.object.get("value")) |value| {
-                    try writer.writeAll("// Result: ");
-                    try writeJsonValue(value, writer);
-                    try writer.writeAll("\n");
-                }
-            }
         }
     }
 
@@ -1088,160 +930,57 @@ fn generateGoStruct(io: std.Io, allocator: std.mem.Allocator, method: std.json.V
 }
 
 fn generateGoParams(allocator: std.mem.Allocator, params: std.json.Array, method_name: []const u8, writer: anytype) !void {
-    try writer.writeAll("// Params represents the parameters for ");
-    try writer.writeAll(method_name);
-    try writer.writeAll("\ntype Params struct {\n");
-
-    for (params.items) |param| {
-        const param_name = param.object.get("name").?.string;
+    const min = wire.minArity(params.items);
+    try writer.print("// Params represents the parameters for {s}\ntype Params struct {{\n", .{method_name});
+    for (params.items, 0..) |param, i| {
         const schema = param.object.get("schema").?;
-
-        // Write doc comment for field
         if (schema.object.get("title")) |title| {
             try writer.writeAll("\t// ");
-            try writer.writeAll(title.string);
+            try typescript.writeCommentText(writer, title.string);
             try writer.writeAll("\n");
         }
-
-        // Determine field type and name (PascalCase for Go)
-        const field_name = try toPascalCase(allocator, param_name);
-        defer allocator.free(field_name);
-
-        const field_type = try inferGoType(schema);
-        try writer.writeAll("\t");
-        try writer.writeAll(field_name);
-        try writer.writeAll(" ");
-        try writer.writeAll(field_type);
-        try writer.print(" `json:\"-\"`\n", .{});
+        const name = try toPascalCase(allocator, param.object.get("name").?.string);
+        defer allocator.free(name);
+        try writer.print("\t{s} ", .{name});
+        if (i >= min and !wire.isBlockSpec(schema)) try writer.writeAll("*");
+        try wire.writeType(writer, schema, .go);
+        try writer.writeAll(" `json:\"-\"`\n");
     }
-
-    try writer.writeAll("}\n\n");
-
-    // Custom JSON marshaling for positional array
-    try writer.writeAll("// MarshalJSON implements json.Marshaler for Params.\n");
-    try writer.writeAll("// JSON-RPC 2.0 uses positional array parameters.\n");
-    try writer.writeAll("func (p Params) MarshalJSON() ([]byte, error) {\n");
-    try writer.writeAll("\treturn json.Marshal([]interface{}{\n");
-
+    try writer.writeAll("}\n\nfunc (p Params) MarshalJSON() ([]byte, error) {\n");
+    try writer.print("\treturn types.MarshalParams({d}", .{min});
     for (params.items) |param| {
-        const param_name = param.object.get("name").?.string;
-        const field_name = try toPascalCase(allocator, param_name);
-        defer allocator.free(field_name);
-
-        try writer.writeAll("\t\tp.");
-        try writer.writeAll(field_name);
-        try writer.writeAll(",\n");
+        const name = try toPascalCase(allocator, param.object.get("name").?.string);
+        defer allocator.free(name);
+        try writer.print(", p.{s}", .{name});
     }
-
-    try writer.writeAll("\t})\n");
-    try writer.writeAll("}\n\n");
-
-    // Custom JSON unmarshaling
-    try writer.writeAll("// UnmarshalJSON implements json.Unmarshaler for Params.\n");
-    try writer.writeAll("func (p *Params) UnmarshalJSON(data []byte) error {\n");
-    try writer.writeAll("\tvar arr []json.RawMessage\n");
-    try writer.writeAll("\tif err := json.Unmarshal(data, &arr); err != nil {\n");
-    try writer.writeAll("\t\treturn err\n");
-    try writer.writeAll("\t}\n\n");
-    try writer.print("\tif len(arr) != {d} {{\n", .{params.items.len});
-    try writer.print("\t\treturn fmt.Errorf(\"expected {d} parameters, got %d\", len(arr))\n", .{params.items.len});
-    try writer.writeAll("\t}\n\n");
-
-    for (params.items, 0..) |param, i| {
-        const param_name = param.object.get("name").?.string;
-        const field_name = try toPascalCase(allocator, param_name);
-        defer allocator.free(field_name);
-
-        try writer.print("\tif err := json.Unmarshal(arr[{d}], &p.{s}); err != nil {{\n", .{ i, field_name });
-        try writer.print("\t\treturn fmt.Errorf(\"parameter {d} ({s}): %w\", err)\n", .{ i, param_name });
-        try writer.writeAll("\t}\n\n");
+    try writer.writeAll(")\n}\n\nfunc (p *Params) UnmarshalJSON(data []byte) error {\n\tvar next Params\n");
+    try writer.print("\tif err := types.UnmarshalParams(data, {d}", .{min});
+    for (params.items) |param| {
+        const name = try toPascalCase(allocator, param.object.get("name").?.string);
+        defer allocator.free(name);
+        try writer.print(", &next.{s}", .{name});
     }
-
-    try writer.writeAll("\treturn nil\n");
-    try writer.writeAll("}\n\n");
+    try writer.writeAll("); err != nil {\n\t\treturn err\n\t}\n\t*p = next\n\treturn nil\n}\n\n");
 }
 
-fn generateGoResult(allocator: std.mem.Allocator, result: std.json.Value, method_name: []const u8, writer: anytype) !void {
-    _ = allocator;
-
+fn generateGoResult(_: std.mem.Allocator, result: std.json.Value, method_name: []const u8, writer: anytype) !void {
     const schema = result.object.get("schema").?;
-    const result_type = try inferGoType(schema);
-
-    try writer.writeAll("// Result represents the result for ");
-    try writer.writeAll(method_name);
-    try writer.writeAll("\n");
-
-    if (schema.object.get("title")) |title| {
-        try writer.writeAll("//\n// ");
-        try writer.writeAll(title.string);
-        try writer.writeAll("\n");
-    }
-
-    try writer.writeAll("type Result struct {\n");
-    try writer.writeAll("\tValue ");
-    try writer.writeAll(result_type);
-    try writer.writeAll(" `json:\"-\"`\n");
-    try writer.writeAll("}\n\n");
-
-    // Custom JSON marshaling - unwrap the Value field
-    try writer.writeAll("// MarshalJSON implements json.Marshaler for Result.\n");
+    const nullable = wire.nullable(schema);
+    try writer.print("// Result represents the result for {s}\ntype Result struct {{\n\tValue ", .{method_name});
+    try wire.writeType(writer, schema, .go);
+    try writer.writeAll(" `json:\"-\"`\n}\n\n");
     try writer.writeAll("func (r Result) MarshalJSON() ([]byte, error) {\n");
-    try writer.writeAll("\treturn json.Marshal(r.Value)\n");
-    try writer.writeAll("}\n\n");
-
-    // Custom JSON unmarshaling
-    try writer.writeAll("// UnmarshalJSON implements json.Unmarshaler for Result.\n");
-    try writer.writeAll("func (r *Result) UnmarshalJSON(data []byte) error {\n");
-    try writer.writeAll("\treturn json.Unmarshal(data, &r.Value)\n");
-    try writer.writeAll("}\n");
+    try writer.print("\treturn types.MarshalValue(r.Value, {})\n}}\n\n", .{nullable});
+    try writer.writeAll("func (r *Result) UnmarshalJSON(data []byte) error {\n\tvar next Result\n");
+    try writer.print("\tif err := types.UnmarshalValue(data, &next.Value, {}); err != nil {{\n", .{nullable});
+    try writer.writeAll("\t\treturn err\n\t}\n\t*r = next\n\treturn nil\n}\n");
 }
 
-fn inferGoType(schema: std.json.Value) ![]const u8 {
-    // Check for anyOf (union types like BlockSpec)
-    if (schema.object.get("anyOf")) |_| {
-        if (schema.object.get("title")) |title| {
-            const title_str = title.string;
-            if (std.mem.indexOf(u8, title_str, "Block") != null) {
-                return "types.BlockSpec";
-            }
-        }
-        return "types.BlockSpec";
-    }
-
-    // Check pattern to determine type
-    if (schema.object.get("pattern")) |pattern| {
-        const pattern_str = pattern.string;
-
-        // Address pattern: ^0x[0-9a-fA-F]{40}$
-        if (std.mem.indexOf(u8, pattern_str, "{40}") != null) {
-            return "types.Address";
-        }
-
-        // Hash pattern: ^0x[0-9a-f]{64}$
-        if (std.mem.indexOf(u8, pattern_str, "{64}") != null) {
-            return "types.Hash";
-        }
-
-        // Quantity pattern: ^0x(0|[1-9a-f][0-9a-f]*)$
-        if (std.mem.indexOf(u8, pattern_str, "[1-9a-f]") != null) {
-            return "types.Quantity";
-        }
-    }
-
-    // Check for enum (likely BlockTag)
-    if (schema.object.get("enum")) |_| {
-        return "types.BlockTag";
-    }
-
-    // Default to Quantity
-    return "types.Quantity";
-}
-
-fn generateNamespaceMethodsGo(io: std.Io, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
+fn generateNamespaceMethodsGo(io: std.Io, stage: std.Io.Dir, allocator: std.mem.Allocator, namespace: []const u8, methods: []const MethodInfo) !void {
     const path = try std.fmt.allocPrint(allocator, "src/{s}/methods.go", .{namespace});
     defer allocator.free(path);
 
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -1293,9 +1032,9 @@ fn generateNamespaceMethodsGo(io: std.Io, allocator: std.mem.Allocator, namespac
     std.debug.print("Generated {s}\n", .{path});
 }
 
-fn generateRootJsonRpcGo(io: std.Io, namespaces: []const []const u8) !void {
+fn generateRootJsonRpcGo(io: std.Io, stage: std.Io.Dir, namespaces: []const []const u8) !void {
     const path = "src/jsonrpc.go";
-    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    const file = try stage.createFile(io, path, .{});
     defer file.close(io);
 
     var buffer: [4096]u8 = undefined;
@@ -1316,11 +1055,11 @@ fn generateRootJsonRpcGo(io: std.Io, namespaces: []const []const u8) !void {
     // Document available namespaces
     try writer.writeAll("// Available namespaces:\n");
     for (namespaces) |ns| {
-        try writer.print("//   - {s}: import \"github.com/ethereum/execution-apis/{s}\"\n", .{ ns, ns });
+        try writer.print("//   - {s}: import \"github.com/evmts/json-rpc/src/{s}\"\n", .{ ns, ns });
     }
     try writer.writeAll("//\n");
     try writer.writeAll("// Primitive types are available at:\n");
-    try writer.writeAll("//   - types: import \"github.com/ethereum/execution-apis/types\"\n");
+    try writer.writeAll("//   - types: import \"github.com/evmts/json-rpc/src/types\"\n");
 
     try writer.flush();
     std.debug.print("Generated {s}\n", .{path});
@@ -1329,6 +1068,9 @@ fn generateRootJsonRpcGo(io: std.Io, namespaces: []const []const u8) !void {
 test "parameter names become valid identifiers" {
     const allocator = std.testing.allocator;
     const cases = [_]struct { name: []const u8, snake: []const u8, pascal: []const u8 }{
+        .{ .name = "2nd param", .snake = "_2nd_param", .pascal = "Param2ndParam" },
+        .{ .name = "---", .snake = "param", .pascal = "Param" },
+        .{ .name = "return", .snake = "_return", .pascal = "Return" },
         .{ .name = "Address", .snake = "address", .pascal = "Address" },
         .{ .name = "blockCount", .snake = "blockcount", .pascal = "BlockCount" },
         .{ .name = "block_hash", .snake = "block_hash", .pascal = "BlockHash" },
@@ -1345,5 +1087,84 @@ test "parameter names become valid identifiers" {
         const pascal = try toPascalCase(allocator, case.name);
         defer allocator.free(pascal);
         try std.testing.expectEqualStrings(case.pascal, pascal);
+    }
+}
+
+test "reject malformed documents and normalized collisions before emission" {
+    const cases = [_]struct { input: []const u8, err: anyerror }{
+        .{ .input = "[]", .err = error.InvalidDocument },
+        .{ .input = "{}", .err = error.NoMethodsFound },
+        .{ .input = "{\"methods\":{}}", .err = error.InvalidMethods },
+        .{ .input = "{\"methods\":[{}]}", .err = error.MissingMethodName },
+        .{ .input = "{\"methods\":[{\"name\":1}]}", .err = error.InvalidMethodName },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":null}]}", .err = error.InvalidParams },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":[{\"name\":\"a\"}]}]}", .err = error.MissingSchema },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":[{\"name\":\"a\",\"schema\":{\"title\":9}}]}]}", .err = error.InvalidSchema },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":[],\"result\":null}]}", .err = error.InvalidResult },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":[{\"name\":\"a b\",\"schema\":{}},{\"name\":\"a-b\",\"schema\":{}}]}]}", .err = error.DuplicateParameter },
+    };
+    for (cases) |case| {
+        const parsed = try std.json.parseFromSlice(Value, std.testing.allocator, case.input, .{});
+        defer parsed.deinit();
+        try std.testing.expectError(case.err, validateDocument(std.testing.allocator, parsed.value));
+    }
+}
+
+test "regeneration replaces obsolete methods and rejects malformed input without touching live files" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+    const allocator = std.testing.allocator;
+    try tmp.dir.createDirPath(io, "src/types");
+    const a =
+        \\{"methods":[{"name":"eth_old","params":[],"result":{"schema":{"type":"boolean"}}},
+        \\{"name":"eth_keep","params":[],"result":{"schema":{"type":"boolean"}}}]}
+    ;
+    const b =
+        \\{"methods":[{"name":"eth_keep","params":[],"result":{"schema":{"type":"boolean"}}}]}
+    ;
+    const parsed_a = try std.json.parseFromSlice(Value, allocator, a, .{});
+    defer parsed_a.deinit();
+    const parsed_b = try std.json.parseFromSlice(Value, allocator, b, .{});
+    defer parsed_b.deinit();
+    try generate(io, allocator, tmp.dir, parsed_a.value);
+    try std.testing.expectError(error.InvalidDocument, generate(io, allocator, tmp.dir, .null));
+
+    // A directory at a file path fails after earlier writers have closed.
+    const failed = try outputs.begin(io, tmp.dir);
+    try failed.createDirPath(io, "src/eth/keep/eth_keep.go");
+    var preserve = false;
+    const attempt = emitAndInstall(io, allocator, tmp.dir, failed, parsed_b.value.object.get("methods").?.array, &preserve);
+    try outputs.finish(io, tmp.dir, failed, preserve);
+    if (attempt) |_| {
+        return error.ExpectedWriteFailure;
+    } else |_| {}
+
+    // An incomplete tree must also be rejected before moving any live file.
+    const stage = try outputs.begin(io, tmp.dir);
+    try stage.createDirPath(io, "src/eth/keep");
+    var keep = false;
+    try std.testing.expectError(error.IncompleteGeneration, outputs.install(io, tmp.dir, stage, &keep));
+    try outputs.finish(io, tmp.dir, stage, keep);
+    const previous = try tmp.dir.readFileAlloc(io, "src/eth/methods.js", allocator, .limited(65536));
+    defer allocator.free(previous);
+    try std.testing.expect(std.mem.indexOf(u8, previous, "eth_old") != null);
+    const old = try tmp.dir.openDir(io, "src/eth/old", .{});
+    old.close(io);
+    try generate(io, allocator, tmp.dir, parsed_b.value);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.openDir(io, "src/eth/old", .{}));
+    const types_dir = try tmp.dir.openDir(io, "src/types", .{});
+    types_dir.close(io);
+
+    var fresh = std.testing.tmpDir(.{});
+    defer fresh.cleanup();
+    try fresh.dir.createDirPath(io, "src");
+    try generate(io, allocator, fresh.dir, parsed_b.value);
+    for ([_][]const u8{ "src/eth/methods.js", "src/eth/keep/eth_keep.zig", "src/JsonRpc.d.ts" }) |path| {
+        const expected = try fresh.dir.readFileAlloc(io, path, allocator, .limited(65536));
+        defer allocator.free(expected);
+        const actual = try tmp.dir.readFileAlloc(io, path, allocator, .limited(65536));
+        defer allocator.free(actual);
+        try std.testing.expectEqualStrings(expected, actual);
     }
 }

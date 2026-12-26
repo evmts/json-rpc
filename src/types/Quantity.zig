@@ -40,10 +40,13 @@ pub fn toString(self: Quantity, allocator: std.mem.Allocator) ![]u8 {
     return result;
 }
 
-/// Parse quantity from 0x-prefixed hex string
+/// Parse a canonical quantity. Values wider than u256 return QuantityOverflow.
 pub fn fromString(str: []const u8) !Quantity {
     if (str.len < 3) return error.InvalidQuantityLength;
     if (str[0] != '0' or str[1] != 'x') return error.MissingHexPrefix;
+
+    if (str.len > 66) return error.QuantityOverflow;
+    if (str.len > 3 and str[2] == '0') return error.LeadingZero;
 
     var value: u256 = 0;
     for (str[2..]) |c| {
@@ -58,12 +61,11 @@ fn hexCharToNibble(c: u8) !u8 {
     return switch (c) {
         '0'...'9' => c - '0',
         'a'...'f' => c - 'a' + 10,
-        'A'...'F' => c - 'A' + 10,
         else => error.InvalidHexCharacter,
     };
 }
 
-/// Serialize to JSON using Zig 0.15 API
+/// Serialize to JSON
 pub fn jsonStringify(self: Quantity, jws: *std.json.Stringify) !void {
     if (self.value == 0) {
         try jws.write("0x0");
@@ -91,10 +93,10 @@ pub fn jsonStringify(self: Quantity, jws: *std.json.Stringify) !void {
     try jws.write(buf[0 .. 2 + digit_count]);
 }
 
-/// Deserialize from JSON using Zig 0.15 API
+/// Deserialize from JSON
 pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Quantity {
     _ = allocator;
     _ = options;
     if (source != .string) return error.UnexpectedToken;
-    return try fromString(source.string);
+    return fromString(source.string) catch error.UnexpectedToken;
 }

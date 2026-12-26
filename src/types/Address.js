@@ -4,7 +4,7 @@
  * Uses @tevm/primitives for type compatibility across the ecosystem.
  */
 
-import { InvalidParamsError } from './JsonRpcError.js'
+import { formatInvalidValue, InvalidParamsError } from './JsonRpcError.js'
 
 /**
  * @typedef {import('./Hex.js').Hex} Hex
@@ -78,7 +78,7 @@ export function isAddress(address) {
 export const Address = (address) => {
   if (!isAddress(address)) {
     throw InvalidParamsError(
-      `Invalid Ethereum address: expected 20-byte hex string (0x followed by 40 hex characters), got "${address}"`
+      `Invalid Ethereum address: expected 20-byte hex string (0x followed by 40 hex characters), got "${formatInvalidValue(address)}"`
     )
   }
   return /** @type {Address} */ (address)

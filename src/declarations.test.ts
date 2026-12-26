@@ -16,6 +16,11 @@ describe('TypeScript declarations', () => {
     expect(existsSync(`${root}/src/JsonRpc.d.ts`)).toBe(true)
   })
 
+  test('the public typecheck script checks the declaration fixture', () => {
+    const { exitCode } = Bun.spawnSync(['bun', 'run', 'typecheck'], { cwd: root })
+    expect(exitCode).toBe(0)
+  }, 60_000)
+
   test('typecheck for a consumer', () => {
     expect(tsc('src/declarations.test-d.ts')).toEqual({ exitCode: 0, output: '' })
   }, 60_000)

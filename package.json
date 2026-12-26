@@ -40,10 +40,11 @@
   ],
   "scripts": {
     "build": "zig build generate",
-    "typecheck": "tsc --noEmit || true",
+    "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:pack": "node tools/check-package.mjs",
     "clean": "zig build clean",
-    "prepublishOnly": "bun run clean && bun run build"
+    "prepack": "bun run build && bun run typecheck"
   },
   "devDependencies": {
     "@types/bun": "latest",

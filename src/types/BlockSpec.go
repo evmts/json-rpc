@@ -92,8 +92,5 @@ func UnmarshalBlockSpec(data []byte) (BlockSpec, error) {
 
 // MarshalBlockSpec marshals a BlockSpec to JSON.
 func MarshalBlockSpec(spec BlockSpec) ([]byte, error) {
-	if spec == nil {
-		return nil, fmt.Errorf("cannot marshal nil BlockSpec")
-	}
-	return spec.MarshalJSON()
+	return MarshalValue(spec, false)
 }
