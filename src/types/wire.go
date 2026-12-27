@@ -21,33 +21,23 @@ type BlockNumberOrTag string
 
 var dataPattern = regexp.MustCompile("^0x[0-9a-f]*$")
 
+// Require each wire type to supply its validator before it can use the
+// shared codec. The same rule applies when sending and receiving a value.
 type wireString interface {
 	Data | Data32 | PayloadId | Signature | Uint64 | Uint256 | BlockNumberOrTag
+	valid() bool
 }
 
-func valid[T wireString](v T) bool {
-	s := string(v)
-	switch any(v).(type) {
-	case Data:
-		return dataPattern.MatchString(s)
-	case Data32:
-		return len(s) <= 66 && dataPattern.MatchString(s)
-	case PayloadId:
-		return len(s) == 18 && dataPattern.MatchString(s)
-	case Signature:
-		return len(s) == 132 && dataPattern.MatchString(s)
-	case Uint64:
-		return len(s) <= 18 && IsQuantity(s)
-	case Uint256:
-		return len(s) <= 66 && IsQuantity(s)
-	case BlockNumberOrTag:
-		return IsQuantity(s) || IsBlockTag(s)
-	}
-	return false
-}
+func (v Data) valid() bool             { return dataPattern.MatchString(string(v)) }
+func (v Data32) valid() bool           { return len(v) <= 66 && dataPattern.MatchString(string(v)) }
+func (v PayloadId) valid() bool        { return len(v) == 18 && dataPattern.MatchString(string(v)) }
+func (v Signature) valid() bool        { return len(v) == 132 && dataPattern.MatchString(string(v)) }
+func (v Uint64) valid() bool           { return len(v) <= 18 && IsQuantity(string(v)) }
+func (v Uint256) valid() bool          { return len(v) <= 66 && IsQuantity(string(v)) }
+func (v BlockNumberOrTag) valid() bool { return IsQuantity(string(v)) || IsBlockTag(string(v)) }
 
 func encodeString[T wireString](v T) ([]byte, error) {
-	if !valid(v) {
+	if !v.valid() {
 		return nil, fmt.Errorf("invalid %T", v)
 	}
 	return json.Marshal(string(v))
@@ -58,7 +48,7 @@ func decodeString[T wireString](data []byte, dst *T) error {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return err
 	}
-	if !valid(T(s)) {
+	if !T(s).valid() {
 		return fmt.Errorf("invalid %T", *dst)
 	}
 	*dst = T(s)

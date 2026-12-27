@@ -52,11 +52,7 @@ func (b BlockSpecHash) MarshalJSON() ([]byte, error) {
 func NewBlockSpec(s string) (BlockSpec, error) {
 	// Try block tag first
 	if IsBlockTag(s) {
-		tag, err := NewBlockTag(s)
-		if err != nil {
-			return nil, err
-		}
-		return BlockSpecTag{Tag: tag}, nil
+		return BlockSpecTag{Tag: BlockTag(s)}, nil
 	}
 
 	// Try hash (66 characters: "0x" + 64 hex chars)
