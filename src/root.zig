@@ -5,12 +5,16 @@ pub const types = @import("types.zig");
 /// Root method union, covering every generated method in every namespace
 pub const JsonRpc = @import("JsonRpc.zig");
 
-// Example methods
-pub const eth = struct {
-    pub const GetBalance = @import("eth/getBalance/eth_getBalance.zig");
-    pub const BlockNumber = @import("eth/blockNumber/eth_blockNumber.zig");
-    pub const ChainId = @import("eth/chainId/eth_chainId.zig");
-};
+/// Generated method modules expose the wire name, Params and Result.
+pub const eth = publicMethods(@import("eth/methods.zig"));
+pub const debug = publicMethods(@import("debug/methods.zig"));
+pub const engine = publicMethods(@import("engine/methods.zig"));
+
+fn publicMethods(comptime namespace: type) type {
+    if (!@hasDecl(namespace, "Methods"))
+        @compileError("Stale JSON-RPC sources. Build the pinned OpenRPC specification and run 'zig build generate' in the json-rpc checkout before importing specs.");
+    return namespace.Methods;
+}
 
 const std = @import("std");
 const testing = std.testing;
@@ -265,7 +269,7 @@ test "every generated method decodes params and results through std.json" {
 }
 
 test "positional arrays, data, nullable results and nested objects retain their wire format" {
-    const block = @import("eth/getBlockByNumber/eth_getBlockByNumber.zig");
+    const block = eth.GetBlockByNumber;
     try roundTrip(block.Params, "[\"latest\",false]");
     try reject(block.Params, "[\"0x01\",false]");
     try reject(block.Params, "[\"latest\",\"false\"]");
@@ -276,7 +280,7 @@ test "positional arrays, data, nullable results and nested objects retain their 
     const logs = @import("eth/getLogs/eth_getLogs.zig");
     try roundTrip(logs.Params, "[{\"topics\":[" ++ (comptime sample(types.Hash)) ++ "]}]");
     try roundTrip(logs.Result, "[" ++ (comptime sample(types.Hash)) ++ "]");
-    const caps = @import("engine/exchangeCapabilities/engine_exchangeCapabilities.zig");
+    const caps = engine.ExchangeCapabilities;
     try roundTrip(caps.Params, "[[\"engine_newPayloadV1\"]]");
     try roundTrip(caps.Result, "[\"engine_newPayloadV1\"]");
     try roundTrip(@import("eth/call/eth_call.zig").Result, "\"0x\"");

@@ -22,10 +22,11 @@ bun add @tevm/json-rpc
 
 ## Build from Source
 
-Install Zig 0.17.1 and Bun, and check out the pinned `execution-apis` submodule.
+Install Zig 0.17.1, Bun and Node.js. Run these commands from the repository root.
 
 ```bash
 # Install dependencies and generate execution-apis/openrpc.json
+git submodule update --init execution-apis
 bun install
 (cd execution-apis && bun install --frozen-lockfile --ignore-scripts && bun run build:spec)
 
@@ -104,6 +105,32 @@ The declarations describe the specification as written: they are checked at
 compile time only, and a schema the generator does not understand is `unknown`.
 
 ### Zig
+
+Use a generated local checkout as a Zig path dependency. A Git snapshot can
+contain outdated wire types. Follow **Build from Source** through
+`zig build generate`, then verify the package from the repository root.
+
+```bash
+(cd test/zig-consumer && zig build test)
+```
+
+The [consumer project](test/zig-consumer) checks the public modules against
+the method union and serializes a block lookup to `["latest",false]`. The
+command exits successfully when both tests pass.
+
+For a sibling checkout named `json-rpc`, add
+`.specs = .{ .path = "../json-rpc" },` to `.dependencies` in your
+`build.zig.zon`. In `build.zig`, use
+`const specs = b.dependency("specs", .{ .target = target, .optimize = optimize });`
+and `consumer.addImport("specs", specs.module("specs"));` where `consumer` is
+your application or test module.
+
+Import any method as `specs.eth.GetBlockByNumber`, `specs.debug.GetRawBlock`
+or `specs.engine.GetPayloadV1`. Each exposes `method`, `Params` and `Result`.
+The existing balance, block number and chain ID imports keep their names.
+After changing revisions or seeing a stale sources error, update the pinned
+submodule, rebuild the specification and regenerate before rebuilding your
+consumer.
 
 ```zig
 const specs = @import("specs");

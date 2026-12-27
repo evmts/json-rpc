@@ -1,0 +1,10 @@
+.{
+    .name = .json_rpc_consumer,
+    .version = "0.0.0",
+    .fingerprint = 0xb59354902b72c74f,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .specs = .{ .path = "../.." },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "consumer.zig" },
+}

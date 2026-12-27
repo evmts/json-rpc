@@ -95,9 +95,15 @@ fn validateDocument(allocator: std.mem.Allocator, root: Value) !std.json.Array {
     defer scratch.deinit();
     const arena = scratch.allocator();
     var names = std.StringHashMap(void).init(arena);
+    var aliases = std.StringHashMap(void).init(arena);
     for (methods.array.items, 0..) |method, i| {
         errdefer std.debug.print("Invalid methods[{d}]\n", .{i});
         const name = try validateMethod(arena, method);
+        // A method such as eth_1 and eth_param1 would both export eth.Param1.
+        const split = std.mem.indexOfScalar(u8, name, '_').?;
+        const alias = try toPascalCase(arena, name[split + 1 ..]);
+        const qualified = try std.fmt.allocPrint(arena, "{s}.{s}", .{ name[0..split], alias });
+        if ((try aliases.getOrPut(qualified)).found_existing) return error.DuplicateMethod;
         // Case-insensitive filesystems and PascalCase Go constants must agree.
         const normalized = try toPascalCase(arena, name);
         for (normalized) |*c| c.* = std.ascii.toLower(c.*);
@@ -650,6 +656,15 @@ fn generateNamespaceMethodsZig(io: std.Io, stage: std.Io.Dir, allocator: std.mem
     }
     try writer.writeAll("\n");
 
+    // Public method modules live in their own scope, separate from the union.
+    try writer.writeAll("pub const Methods = struct {\n");
+    for (methods) |m| {
+        const alias = try toPascalCase(allocator, m.method_part);
+        defer allocator.free(alias);
+        try writer.print("    pub const {s} = {s};\n", .{ alias, m.name });
+    }
+    try writer.writeAll("};\n\n");
+
     // Generate tagged union
     try writer.print(
         \\/// Tagged union of all {s} namespace methods
@@ -1096,6 +1111,7 @@ test "reject malformed documents and normalized collisions before emission" {
         .{ .input = "{}", .err = error.NoMethodsFound },
         .{ .input = "{\"methods\":{}}", .err = error.InvalidMethods },
         .{ .input = "{\"methods\":[{}]}", .err = error.MissingMethodName },
+        .{ .input = "{\"methods\":[{\"name\":\"eth_1\",\"params\":[],\"result\":{\"schema\":{}}},{\"name\":\"eth_param1\",\"params\":[],\"result\":{\"schema\":{}}}]}", .err = error.DuplicateMethod },
         .{ .input = "{\"methods\":[{\"name\":1}]}", .err = error.InvalidMethodName },
         .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":null}]}", .err = error.InvalidParams },
         .{ .input = "{\"methods\":[{\"name\":\"eth_test\",\"params\":[{\"name\":\"a\"}]}]}", .err = error.MissingSchema },

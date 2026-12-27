@@ -46,6 +46,10 @@ jobs:
       - name: Run Zig tests
         run: zig build test
 
+      - name: Test the Zig path dependency
+        working-directory: test/zig-consumer
+        run: zig build test
+
       - name: Run TypeScript tests
         run: bun test
 
