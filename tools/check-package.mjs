@@ -29,6 +29,27 @@ try {
   execFileSync('tar', ['-xzf', join(temp, 'tevm-json-rpc-' + version + '.tgz'), '--strip-components=1', '-C', installed])
   writeFileSync(join(consumer, 'package.json'), '{"type":"module"}')
   cpSync(join(source, 'src/declarations.test-d.ts'), join(consumer, 'consumer.ts'))
+  // Compile a consumer of every declared method against the installed tarball.
+  // Read names and valid tuple lengths from OpenRPC before consulting the exports.
+  const { methods } = JSON.parse(readFileSync(join(root, 'execution-apis/openrpc.json'), 'utf8'))
+  const names = methods.map(({ name }) => name).sort()
+  assert.ok(names.length > 0)
+  assert.equal(new Set(names).size, names.length)
+  const checks = ["import * as packed from '@tevm/json-rpc'"]
+  for (const { name, params } of methods) {
+    assert.match(name, /^(debug|engine|eth)_[a-zA-Z0-9_]+$/)
+    const key = JSON.stringify(name)
+    const min = params.findLastIndex(param => param.required === true) + 1
+    const lengths = Array.from({ length: params.length - min + 1 }, (_, i) => min + i)
+    checks.push(
+      `assert<Equal<typeof packed.${name}.method, ${key}>>()`,
+      `assert<Equal<packed.${name}.Params, JsonRpcParams<${key}>>>()`,
+      `assert<Equal<packed.${name}.Result, JsonRpcResult<${key}>>>()`,
+      `assert<Equal<JsonRpcParams<${key}>['length'], ${lengths.join(' | ')}>>()`,
+    )
+  }
+  checks.push(`assert<Equal<JsonRpcMethod, ${names.map(name => JSON.stringify(name)).join(' | ')}>>()`)
+  appendFileSync(join(consumer, 'consumer.ts'), '\n' + checks.join('\n') + '\n')
   const readme = readFileSync(join(root, 'README.md'), 'utf8')
   const zigExample = readme.split('```zig\n')[1].split('```')[0]
   writeFileSync(join(source, 'example.zig'), zigExample)
@@ -40,10 +61,18 @@ try {
   execFileSync(tsc, ['--ignoreConfig', '--noEmit', '--strict', '--module', 'nodenext', '--target', 'esnext',
     '--types', '', 'consumer.ts', 'example.ts', 'source-example.ts'], { cwd: consumer, stdio: 'inherit' })
   execFileSync(process.execPath, ['--input-type=module', '-e', `
-    import { types, EthMethod, eth_getBalance } from '@tevm/json-rpc'
-    if (EthMethod.eth_getBalance !== 'eth_getBalance' || eth_getBalance.method !== EthMethod.eth_getBalance ||
-        types.Uint64('0x1') !== '0x1') throw new Error('Invalid runtime exports')
-  `], { cwd: consumer, stdio: 'inherit' })
+    import assert from 'node:assert/strict'
+    import { readFileSync } from 'node:fs'
+    import * as packed from '@tevm/json-rpc'
+    const names = JSON.parse(readFileSync(0, 'utf8'))
+    assert.deepEqual(Object.keys(packed).filter(key => key.includes('_')).sort(), names)
+    const namespaces = { debug: packed.DebugMethod, engine: packed.EngineMethod, eth: packed.EthMethod }
+    for (const name of names) {
+      assert.equal(packed[name].method, name)
+      assert.equal(namespaces[name.split('_')[0]][name], name)
+    }
+    assert.equal(packed.types.Uint64('0x1'), '0x1')
+  `], { cwd: consumer, input: JSON.stringify(names), stdio: ['pipe', 'inherit', 'inherit'] })
 
   appendFileSync(join(source, 'src/index.d.ts'), "\nexport { MissingForTypecheck } from './JsonRpc.js'\n")
   const failure = spawnSync('bun', ['run', 'typecheck'], { cwd: source, env, encoding: 'utf8' })
