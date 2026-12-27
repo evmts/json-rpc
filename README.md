@@ -45,6 +45,28 @@ Regeneration stages the new outputs and replaces the generated namespaces, inclu
 
 `npm pack` runs generation and typechecking in `prepack`. It needs the same built specification, Zig, Bun and installed TypeScript compiler as the source build.
 
+## Uint64 wire checks
+
+Run these from the repository root without generating OpenRPC sources.
+
+```sh
+lean verify/Uint64.lean
+bun test verify/uint64.test.js
+go test ./verify
+zig test --dep wire -Mroot=verify/uint64.zig -Mwire=src/types/Wire.zig
+```
+
+The Lean 4 model proves both round trips for minimal lowercase `0x` quantities
+over `Fin (2^64)` and accepted ASCII sequences. The implementation checks are
+finite. JavaScript, Go and Zig read the same [fixture](verify/uint64.txt).
+Each row gives the expected decimal value or `-` for rejection, followed by
+`|` and the input. The generator checks the numeric bound and exact equality
+with a BigInt reprint. Bun also checks that the fixture matches the seed.
+
+To try another unsigned 32-bit seed in a scratch checkout, run
+`export UINT64_SEED=42`, then `bun verify/corpus.js > verify/uint64.txt`
+and rerun the checks. Repeat with seed `6620192` to restore the default.
+
 ## Generated Structure
 
 ```
