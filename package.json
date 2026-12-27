@@ -42,6 +42,7 @@
     "build": "zig build generate",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:wire": "zig build generate && go test -count=1 -race -tags generated,interop ./src/... ./test ./verify && go vet -tags generated,interop ./test ./verify",
     "test:pack": "node tools/check-package.mjs",
     "clean": "zig build clean",
     "prepack": "bun run build && bun run typecheck"
