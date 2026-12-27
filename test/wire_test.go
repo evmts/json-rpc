@@ -275,3 +275,40 @@ func TestAddressCaseSurvivesNestedObjectEncoding(t *testing.T) {
 		To types.Address `json:"to"`
 	}{To: address}, "{\"to\":\""+text+"\"}")
 }
+
+func TestBlockSpecInvalidUnionMembersPreservePreviousValue(t *testing.T) {
+	var previous types.BlockSpec = types.BlockSpecNumber{Number: "0x12"}
+	for _, text := range []string{
+		"", "0x", "0x00", "0x" + strings.Repeat("a", 63) + "G",
+	} {
+		raw := mustMarshal(t, text)
+		if _, err := types.NewBlockSpec(text); err == nil {
+			t.Fatalf("constructed invalid selector %q", text)
+		}
+		if err := types.UnmarshalValue(raw, &previous, false); err == nil {
+			t.Fatalf("decoded invalid selector %q", text)
+		}
+		checkJSON(t, previous, `"0x12"`)
+	}
+	for _, raw := range []string{"0", "{}", "[]", "true", `"latest`} {
+		if err := types.UnmarshalValue([]byte(raw), &previous, false); err == nil {
+			t.Fatalf("decoded non-string or incomplete selector %s", raw)
+		}
+		checkJSON(t, previous, `"0x12"`)
+	}
+	if err := types.UnmarshalValue([]byte(`"finalized"`), &previous, false); err != nil {
+		t.Fatal(err)
+	}
+	if previous != (types.BlockSpecTag{Tag: types.BlockTagFinalized}) {
+		t.Fatalf("replacement tag failed: %#v", previous)
+	}
+}
+
+func TestParamsRejectMalformedArraysBeforeConvertingArguments(t *testing.T) {
+	for _, raw := range []string{`{"value":1}`, `[1,`, `[1] [2]`, "1"} {
+		value := 42
+		if err := types.UnmarshalParams([]byte(raw), 1, &value); err == nil || value != 42 {
+			t.Fatalf("invalid params %s: value=%d err=%v", raw, value, err)
+		}
+	}
+}

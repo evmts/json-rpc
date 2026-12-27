@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { types } from '@tevm/json-rpc'
-import { formatInvalidValue, InvalidParamsError, ResourceUnavailableError } from '../src/types/JsonRpcError.js'
+import * as errors from '../src/types/JsonRpcError.js'
+
+const { formatInvalidValue, InvalidParamsError, ResourceUnavailableError } = errors
 
 function rejected(create, value) {
   try {
@@ -76,6 +78,32 @@ describe('validation diagnostics', () => {
 })
 
 describe('public RPC errors', () => {
+  for (const [name, code] of Object.entries({
+    ParseError: -32700,
+    InvalidRequestError: -32600,
+    MethodNotFoundError: -32601,
+    InvalidParamsError: -32602,
+    InternalError: -32603,
+    InvalidInputError: -32000,
+    ResourceNotFoundError: -32001,
+    ResourceUnavailableError: -32002,
+    TransactionRejectedError: -32003,
+    MethodNotSupportedError: -32004,
+    LimitExceededError: -32005,
+    VersionNotSupportedError: -32006,
+  })) {
+    test(`${name} keeps its protocol code and optional cause`, () => {
+      const cause = new Error('original')
+      const error = errors[name]('request failed', cause)
+      expect(error).toBeInstanceOf(types.JsonRpcError)
+      expect(error.name).toBe(name)
+      expect(error.code).toBe(code)
+      expect(error.message).toBe('request failed')
+      expect(error.cause).toBe(cause)
+      expect(errors[name]('another request').cause).toBeUndefined()
+    })
+  }
+
   test('uses the supplied error name in a standard Error description', () => {
     const error = new types.JsonRpcError('BalanceUnavailable', 'no block', types.JsonRpcErrorCode.RESOURCE_UNAVAILABLE)
     expect(String(error)).toBe('BalanceUnavailable: no block')
