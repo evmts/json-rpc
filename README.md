@@ -125,6 +125,20 @@ const logs = await request({ method: 'eth_getLogs', params: [{ address }] })
 console.log(EthMethod.eth_getBalance) // 'eth_getBalance'
 ```
 
+Constructing an `Address`, `Hash` or quantity from a malformed value throws a
+`types.JsonRpcError` with `name` set to `InvalidParamsError` and `code` set to
+`-32602`. To raise your own, pass a name, message, code and optional cause.
+
+```typescript
+import { types } from '@tevm/json-rpc'
+
+const cause = new Error('socket closed')
+throw new types.JsonRpcError('InternalError', 'request failed', -32603, cause)
+```
+
+`error.cause` holds the cause you passed. Without one, the error has no own
+`cause` property.
+
 The declarations describe the specification as written: they are checked at
 compile time only, and a schema the generator does not understand is `unknown`.
 
