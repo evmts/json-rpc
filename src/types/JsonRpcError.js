@@ -53,7 +53,7 @@ export class JsonRpcError extends Error {
    * @param {Error} [cause] - Optional underlying error that caused this error
    */
   constructor(name, message, code, cause) {
-    super(message, { cause })
+    super(message, cause === undefined ? undefined : { cause })
     /** @type {TName} */
     this.name = name
     /** @type {TCode} */

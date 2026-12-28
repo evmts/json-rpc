@@ -152,6 +152,15 @@ describe('JSON-RPC errors', () => {
     expect(error.message).toBe('request failed')
     expect(error.cause).toBe(cause)
   })
+
+  test('has no own cause unless one is supplied', () => {
+    const constructed = new types.JsonRpcError('InternalError', 'request failed', -32603)
+    expect(Object.hasOwn(constructed, 'cause')).toBe(false)
+    expect(Object.hasOwn(errors.InternalError('request failed'), 'cause')).toBe(false)
+
+    const cause = new Error('socket closed')
+    expect(Object.hasOwn(errors.InternalError('request failed', cause), 'cause')).toBe(true)
+  })
 })
 
 test('bounded quantities enforce their exact width', () => {
