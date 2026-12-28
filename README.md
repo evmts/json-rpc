@@ -174,3 +174,15 @@ test "balance request" {
 - **Spec**: Git submodule at `execution-apis/` (OpenRPC 1.2.4)
 - **Generator**: `tools/generate.zig` (900+ lines)
 - **License**: CC0-1.0 (Public Domain)
+
+## Tested behavior
+
+Run generation before testing method examples. The [schema tests](src/types/schema.test.ts) compare wire examples with the method schemas and check that generated method documentation omits unaudited raw OpenRPC examples. The [method tests](src/types/methods.test.ts) compare exported method names with the specification.
+
+Run the linked tests from the repository root after the generation step above.
+
+```sh
+bun test src/types/validation.test.ts src/types/methods.test.ts src/types/schema.test.ts src/index.test.ts
+```
+
+If you change a linked test, update this page in the same change. [How Smithers checks the links](https://github.com/smithersai/action/blob/2c1ef951d3fdb397325333f7c3a26429e5a315af/docs/impact.md)

@@ -1,0 +1,8 @@
+{
+  "README.md": [
+    "src/types/validation.test.ts",
+    "src/types/methods.test.ts",
+    "src/types/schema.test.ts",
+    "src/index.test.ts"
+  ]
+}
