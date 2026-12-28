@@ -274,19 +274,19 @@ test "positional arrays, data, nullable results and nested objects retain their 
     try reject(block.Params, "[\"0x01\",false]");
     try reject(block.Params, "[\"latest\",\"false\"]");
     try roundTrip(block.Result, "null");
-    try roundTrip(@import("eth/getTransactionByHash/eth_getTransactionByHash.zig").Result, "null");
-    try roundTrip(@import("eth/uninstallFilter/eth_uninstallFilter.zig").Result, "true");
-    try roundTrip(@import("eth/accounts/eth_accounts.zig").Result, "[" ++ (comptime sample(types.Address)) ++ "]");
-    const logs = @import("eth/getLogs/eth_getLogs.zig");
+    try roundTrip(eth.GetTransactionByHash.Result, "null");
+    try roundTrip(eth.UninstallFilter.Result, "true");
+    try roundTrip(eth.Accounts.Result, "[" ++ (comptime sample(types.Address)) ++ "]");
+    const logs = eth.GetLogs;
     try roundTrip(logs.Params, "[{\"topics\":[" ++ (comptime sample(types.Hash)) ++ "]}]");
     try roundTrip(logs.Result, "[" ++ (comptime sample(types.Hash)) ++ "]");
     const caps = engine.ExchangeCapabilities;
     try roundTrip(caps.Params, "[[\"engine_newPayloadV1\"]]");
     try roundTrip(caps.Result, "[\"engine_newPayloadV1\"]");
-    try roundTrip(@import("eth/call/eth_call.zig").Result, "\"0x\"");
-    try roundTrip(@import("eth/getStorageAt/eth_getStorageAt.zig").Result, "\"0x0000000000000000000000000000000000000000000000000000000000000000\"");
-    try roundTrip(@import("eth/sendRawTransaction/eth_sendRawTransaction.zig").Params, "[\"0x000000000000000000000000000000000000000000000000000000000000000000ab\"]");
-    const payload = @import("engine/getPayloadV1/engine_getPayloadV1.zig");
+    try roundTrip(eth.Call.Result, "\"0x\"");
+    try roundTrip(eth.GetStorageAt.Result, "\"0x0000000000000000000000000000000000000000000000000000000000000000\"");
+    try roundTrip(eth.SendRawTransaction.Params, "[\"0x000000000000000000000000000000000000000000000000000000000000000000ab\"]");
+    const payload = engine.GetPayloadV1;
     try roundTrip(payload.Params, "[\"0x0000000021f32cc1\"]");
     try reject(payload.Params, "[\"0x21f32cc1\"]");
     try reject(types.Data32, "\"0x000000000000000000000000000000000000000000000000000000000000000000\"");
@@ -295,13 +295,13 @@ test "positional arrays, data, nullable results and nested objects retain their 
 
 test "optional suffixes accept exactly the allowed positional arrays" {
     inline for (.{
-        @import("eth/estimateGas/eth_estimateGas.zig"),
-        @import("eth/call/eth_call.zig"),
-        @import("eth/createAccessList/eth_createAccessList.zig"),
-        @import("eth/simulateV1/eth_simulateV1.zig"),
-        @import("engine/forkchoiceUpdatedV1/engine_forkchoiceUpdatedV1.zig"),
-        @import("engine/forkchoiceUpdatedV2/engine_forkchoiceUpdatedV2.zig"),
-        @import("engine/forkchoiceUpdatedV3/engine_forkchoiceUpdatedV3.zig"),
+        eth.EstimateGas,
+        eth.Call,
+        eth.CreateAccessList,
+        eth.SimulateV1,
+        engine.ForkchoiceUpdatedV1,
+        engine.ForkchoiceUpdatedV2,
+        engine.ForkchoiceUpdatedV3,
     }) |Method| {
         const fork = comptime std.mem.startsWith(u8, Method.method, "engine_");
         const full = if (fork) "[{},{}]" else "[{},\"latest\"]";
@@ -312,7 +312,7 @@ test "optional suffixes accept exactly the allowed positional arrays" {
         try reject(Method.Params, "[{},{},{}]");
     }
     // A missing required flag follows the same rule as the TS tuple.
-    const count = @import("eth/getBlockTransactionCountByNumber/eth_getBlockTransactionCountByNumber.zig");
+    const count = eth.GetBlockTransactionCountByNumber;
     try roundTrip(count.Params, "[]");
     try roundTrip(count.Params, "[\"latest\"]");
     try reject(count.Params, "[null]");
@@ -340,7 +340,7 @@ test "canonical lowercase, quantity overflow and width bounds" {
         try testing.expectError(error.UnexpectedToken, std.json.parseFromValue(types.Quantity, testing.allocator, .{ .string = bad }, .{}));
     }
     try reject(types.Hash, "\"0xABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789\"");
-    const range = @import("engine/getPayloadBodiesByRangeV1/engine_getPayloadBodiesByRangeV1.zig");
+    const range = engine.GetPayloadBodiesByRangeV1;
     try roundTrip(range.Params, "[\"0xffffffffffffffff\",\"0xffffffffffffffff\"]");
     try reject(range.Params, "[\"0x10000000000000000\",\"0x1\"]");
     try reject(range.Params, "[\"0x1\",\"0x10000000000000000\"]");

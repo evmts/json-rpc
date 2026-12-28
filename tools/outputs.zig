@@ -1,12 +1,12 @@
 //! The same ownership boundary applies to clean, staging and replacement.
 const std = @import("std");
 const Dir = std.Io.Dir;
-const names = [_][]const u8{ "eth", "engine", "debug", "JsonRpc.zig", "JsonRpc.js", "JsonRpc.d.ts", "jsonrpc.go" };
-const namespace_count = 3;
+pub const namespaces = [_][]const u8{ "eth", "engine", "debug" };
+const names = namespaces ++ [_][]const u8{ "JsonRpc.zig", "JsonRpc.js", "JsonRpc.d.ts", "jsonrpc.go" };
 const work = ".json-rpc-stage";
 
 pub fn isNamespace(name: []const u8) bool {
-    for (names[0..namespace_count]) |ns| if (std.mem.eql(u8, ns, name)) return true;
+    for (namespaces) |ns| if (std.mem.eql(u8, ns, name)) return true;
     return false;
 }
 
@@ -18,7 +18,7 @@ fn contents(io: std.Io, dir: Dir) !Present {
     while (try iter.next(io)) |entry| {
         for (names, 0..) |name, i| {
             if (!std.mem.eql(u8, entry.name, name)) continue;
-            const expected: @TypeOf(entry.kind) = if (i < namespace_count) .directory else .file;
+            const expected: @TypeOf(entry.kind) = if (i < namespaces.len) .directory else .file;
             if (entry.kind != expected) return error.UnexpectedOutputKind;
             present[i] = true;
         }
@@ -67,7 +67,7 @@ pub fn install(io: std.Io, root: Dir, stage: Dir, keep: *bool) !void {
     const next = try stage.openDir(io, "src", .{ .iterate = true });
     defer next.close(io);
     const incoming = try contents(io, next);
-    for (incoming[namespace_count..]) |exists| if (!exists) return error.IncompleteGeneration;
+    for (incoming) |exists| if (!exists) return error.IncompleteGeneration;
     try stage.createDirPath(io, "old");
     const backup = try stage.openDir(io, "old", .{});
     defer backup.close(io);
@@ -96,8 +96,7 @@ pub fn install(io: std.Io, root: Dir, stage: Dir, keep: *bool) !void {
         try live.rename(name, backup, name, io);
         moved[i] = true;
     }
-    for (names, incoming, 0..) |name, exists, i| {
-        if (!exists) continue;
+    for (names, 0..) |name, i| {
         try next.rename(name, live, name, io);
         installed[i] = true;
     }

@@ -65,7 +65,9 @@ zig build test
 
 The generator checks all methods, parameters, result schemas and normalized identifiers before creating output. It stages files under `.json-rpc-stage/src`, moves previous outputs into `.json-rpc-stage/old`, and rolls back on rename errors. Interrupted operations leave their staging directory for inspection. The shared staging directory prevents overlapping writers. Invoke clean separately.
 
-The supported namespaces are `eth`, `engine` and `debug`. Extend the ownership list in `outputs.zig` before adding a namespace. `schema.zig` classifies patterns and unions and computes the required positional prefix. The TypeScript emitter expands object properties. Zig and Go retain nested JSON fields. Raw upstream examples are audited in `src/types/schema.test.ts` and excluded from generated comments.
+The supported namespaces are `eth`, `engine` and `debug`. Extend the ownership list in `outputs.zig` before adding a namespace. Every supported namespace gets a `methods.zig` file because `src/root.zig` imports all three. An absent namespace exposes an empty `Methods` struct. Only populated namespaces contribute to the generated method unions and registries.
+
+`schema.zig` classifies patterns and unions and computes the required positional prefix. The TypeScript emitter expands object properties. Zig and Go retain nested JSON fields. Raw upstream examples are audited in `src/types/schema.test.ts` and excluded from generated comments.
 
 ### Generated code
 

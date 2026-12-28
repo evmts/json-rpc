@@ -260,6 +260,17 @@ fn emitAndInstall(io: std.Io, allocator: std.mem.Allocator, root: std.Io.Dir, st
         try generateNamespaceMethodsGo(io, stage, allocator, namespace, method_list.items);
     }
 
+    // src/root.zig imports all supported namespaces even for a partial spec.
+    // Keep empty modules out of the generated method unions and registries.
+    inline for (outputs.namespaces) |ns| {
+        if (!namespaces.contains(ns)) {
+            try stage.createDirPath(io, "src/" ++ ns);
+            const file = try stage.createFile(io, "src/" ++ ns ++ "/methods.zig", .{});
+            defer file.close(io);
+            try file.writeStreamingAll(io, "pub const Methods = struct {};\n");
+        }
+    }
+
     // Generate root JsonRpc.js, JsonRpc.d.ts, and JsonRpc.zig
     var namespace_list: std.ArrayList([]const u8) = .empty;
     defer namespace_list.deinit(allocator);
@@ -1133,7 +1144,8 @@ test "regeneration replaces obsolete methods and rejects malformed input without
     const allocator = std.testing.allocator;
     try tmp.dir.createDirPath(io, "src/types");
     const a =
-        \\{"methods":[{"name":"eth_old","params":[],"result":{"schema":{"type":"boolean"}}},
+        \\{"methods":[{"name":"debug_old","params":[],"result":{"schema":{"type":"boolean"}}},
+        \\{"name":"eth_old","params":[],"result":{"schema":{"type":"boolean"}}},
         \\{"name":"eth_keep","params":[],"result":{"schema":{"type":"boolean"}}}]}
     ;
     const b =
@@ -1169,6 +1181,7 @@ test "regeneration replaces obsolete methods and rejects malformed input without
     old.close(io);
     try generate(io, allocator, tmp.dir, parsed_b.value);
     try std.testing.expectError(error.FileNotFound, tmp.dir.openDir(io, "src/eth/old", .{}));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.openDir(io, "src/debug/old", .{}));
     const types_dir = try tmp.dir.openDir(io, "src/types", .{});
     types_dir.close(io);
 
@@ -1176,7 +1189,7 @@ test "regeneration replaces obsolete methods and rejects malformed input without
     defer fresh.cleanup();
     try fresh.dir.createDirPath(io, "src");
     try generate(io, allocator, fresh.dir, parsed_b.value);
-    for ([_][]const u8{ "src/eth/methods.js", "src/eth/keep/eth_keep.zig", "src/JsonRpc.d.ts" }) |path| {
+    for ([_][]const u8{ "src/eth/methods.js", "src/eth/keep/eth_keep.zig", "src/JsonRpc.d.ts", "src/debug/methods.zig", "src/engine/methods.zig" }) |path| {
         const expected = try fresh.dir.readFileAlloc(io, path, allocator, .limited(65536));
         defer allocator.free(expected);
         const actual = try tmp.dir.readFileAlloc(io, path, allocator, .limited(65536));

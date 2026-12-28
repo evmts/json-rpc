@@ -78,6 +78,14 @@ try {
   const failure = spawnSync('bun', ['run', 'typecheck'], { cwd: source, env, encoding: 'utf8' })
   assert.notEqual(failure.status, 0)
   assert.match(failure.stdout + failure.stderr, /MissingForTypecheck/)
+
+  // Regenerate the full checkout with a one-method spec. This must remove
+  // stale methods while keeping the public Zig namespace imports usable.
+  const subset = methods.filter(({ name }) => name === 'eth_getBalance')
+  writeFileSync(join(source, 'execution-apis/openrpc.json'), JSON.stringify({ methods: subset }))
+  execFileSync('zig', ['build', 'generate'], { cwd: source, stdio: 'inherit' })
+  cpSync(join(root, 'test/zig-consumer/eth-only.zig'), join(source, 'eth-only.zig'))
+  execFileSync('zig', ['test', '--dep', 'specs', '-Mroot=eth-only.zig', '-Mspecs=src/root.zig'], { cwd: source, stdio: 'inherit' })
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }

@@ -22,12 +22,14 @@ bun add @tevm/json-rpc
 
 ## Build from Source
 
-Install Zig 0.17.1, Bun and Node.js. Run these commands from the repository root.
+The release workflow uses Zig 0.17.1, Bun 1.4.5 and Node.js 26.15.1 with npm.
+The wire checks also need Go 1.20 or newer and a C compiler for the race detector.
+Run these commands from the repository root.
 
 ```bash
 # Install dependencies and generate execution-apis/openrpc.json
 git submodule update --init execution-apis
-bun install
+bun install --frozen-lockfile --ignore-scripts
 (cd execution-apis && bun install --frozen-lockfile --ignore-scripts && bun run build:spec)
 
 # Generate types from OpenRPC spec and build everything
@@ -37,13 +39,13 @@ zig build generate && zig build
 zig build generate    # Generate type definitions
 zig build test        # Generate, then run Zig and Bun tests
 bun run typecheck     # Check the public declarations and consumer fixture
-go test -tags generated ./src/...  # Go 1.20 or newer
+bun run test:wire     # Run Go race tests, Node.js interoperability checks and go vet
 bun run test:pack     # Check a fresh tarball with Node, npm and tar
 ```
 
 Regeneration stages the new outputs and replaces the generated namespaces, including obsolete methods. Use `zig build clean` separately only to remove outputs. Run it without other build steps. On interruption, inspect `.json-rpc-stage/old` before retrying. Restore any missing outputs from that backup and move the staging directory aside once no generator is running.
 
-`npm pack` runs generation and typechecking in `prepack`. It needs the same built specification, Zig, Bun and installed TypeScript compiler as the source build.
+`npm pack` runs generation and typechecking in `prepack`. It needs the same built specification, Zig, Bun and installed TypeScript compiler as the source build. Both `test:wire` and `test:pack` must pass before the release workflow can publish.
 
 ## Uint64 wire checks
 
@@ -153,6 +155,13 @@ The existing balance, block number and chain ID imports keep their names.
 After changing revisions or seeing a stale sources error, update the pinned
 submodule, rebuild the specification and regenerate before rebuilding your
 consumer.
+
+When generating from a subset of the specification, Zig keeps `specs.eth`,
+`specs.debug` and `specs.engine` available. Namespaces with no methods expose
+an empty struct and have no entry in `specs.JsonRpc.JsonRpcMethod`. The full
+test suite uses the pinned specification. `bun run test:pack` also compiles
+[a consumer](test/zig-consumer/eth-only.zig) against a temporary specification
+containing only `eth_getBalance`.
 
 ```zig
 const specs = @import("specs");
