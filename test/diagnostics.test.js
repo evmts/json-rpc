@@ -23,6 +23,17 @@ describe('validation diagnostics', () => {
     expect(rejected(types.Uint256, input).message).toBe('Expected a uint256 quantity, got "' + input + '"')
   })
 
+  test('bounds width diagnostics even for a large canonical quantity', () => {
+    const input = '0x' + 'f'.repeat(262144)
+    expect(types.isQuantity(input)).toBe(true)
+    for (const create of [types.Uint64, types.Uint256]) {
+      const { message } = rejected(create, input)
+      expect(message.length).toBeLessThan(256)
+      expect(message).toContain('0xffff')
+      expect(message).toContain('262146 characters')
+    }
+  })
+
   test('distinguishes the two fixed-size field requirements for abbreviated input', () => {
     expect(rejected(types.Address, '0x12').message).toContain('20-byte hex string')
     expect(rejected(types.Hash, '0x12').message).toContain('32-byte hash')

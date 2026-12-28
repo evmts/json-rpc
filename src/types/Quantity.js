@@ -90,12 +90,12 @@ export const Quantity = (quantity) => {
 
 /** @param {unknown} value */
 export function isUint64(value) {
-  return isQuantity(value) && value.length <= 18
+  return typeof value === 'string' && value.length <= 18 && isQuantity(value)
 }
 
 /** @param {unknown} value */
 export function isUint256(value) {
-  return isQuantity(value) && value.length <= 66
+  return typeof value === 'string' && value.length <= 66 && isQuantity(value)
 }
 
 /** @param {Hex} value */

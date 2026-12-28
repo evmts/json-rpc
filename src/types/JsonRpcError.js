@@ -229,7 +229,8 @@ export const VersionNotSupportedError = (message, cause) =>
 /** Keep conversion failures from masking the JSON-RPC error. @param {unknown} value */
 export function formatInvalidValue(value) {
   try {
-    return String(value)
+    const text = String(value)
+    return text.length > 128 ? text.slice(0, 128) + `… (${text.length} characters)` : text
   } catch {
     return '<unprintable>'
   }
