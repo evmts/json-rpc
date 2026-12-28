@@ -91,7 +91,7 @@ The primitive types use these wire formats.
 
 - **Address**: `^0x[0-9a-fA-F]{40}$` (20 bytes)
 - **Hash**: `^0x[0-9a-f]{64}$` (32 bytes)
-- **Quantity**: `^0x(0|[1-9a-f][0-9a-f]*)$` (u256, no leading zeros)
+- **Quantity**: `^0x(0|[1-9a-f][0-9a-f]*)$` (minimal hex encoding, no leading zeros except `0x0`)
 - **BlockTag**: `earliest` | `finalized` | `safe` | `latest` | `pending`
 - **BlockSpec**: Union of Quantity | BlockTag | Hash
 
