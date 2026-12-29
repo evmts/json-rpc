@@ -2,42 +2,16 @@
 
 ## Project Overview
 
-This is an **Ethereum JSON-RPC Specification Generator** that transforms the official OpenRPC specification into type-safe TypeScript interfaces and Zig structs. The project generates comprehensive type definitions for all Ethereum JSON-RPC methods across multiple namespaces (eth, debug, engine).
+The generator produces Ethereum JSON-RPC bindings for JavaScript, TypeScript, Zig and Go. Follow [Build from Source](README.md#build-from-source) to initialize the pinned `execution-apis` submodule and build `execution-apis/openrpc.json`. A Git checkout can contain older generated snapshots and omit declaration files. Regenerate before testing.
 
-**Key Principle**: The OpenRPC specification (`execution-apis/openrpc.json`) is the single source of truth. All code in `src/` is generated and never committed to git.
+## Source and output ownership
 
-## Architecture Overview
+- Change the generator in [tools/generate.zig](tools/generate.zig), the shared schema mappings in [tools/schema.zig](tools/schema.zig) and the declaration emitter in [tools/typescript.zig](tools/typescript.zig).
+- [tools/outputs.zig](tools/outputs.zig) owns the output list for both generation and cleanup. It replaces `src/eth/`, `src/engine/`, `src/debug/` and the root files `JsonRpc.zig`, `JsonRpc.js`, `JsonRpc.d.ts` and `jsonrpc.go` under `src/`. Keep hand-written code outside those outputs.
+- Each method gets a JSON definition, a JavaScript module, a TypeScript declaration, and Zig and Go bindings. For example, `src/eth/getBalance/eth_getBalance.d.ts` defines the positional parameters and result for `eth_getBalance`.
+- Maintain the primitive types in `src/types/`, the Zig exports in `src/types.zig` and `src/root.zig`, the package entry points `src/index.js` and `src/index.d.ts`, and the tests directly. These files survive cleanup.
 
-### Code Generation Workflow
-
-1. **Source**: `execution-apis/openrpc.json` (15,598 lines, git submodule)
-2. **Generator**: `tools/generate.zig` (900+ lines Zig program)
-3. **Output**: `src/` directory (146 generated files: JSON specs + TypeScript + Zig)
-4. **Organization**: Methods grouped by namespace with comprehensive type mappings
-
-### File Structure
-
-```
-src/
-├── types/                    # Hand-written core types (NEVER auto-generated)
-│   ├── Address.zig/ts       # 20-byte addresses with brand typing
-│   ├── Hash.zig/ts          # 32-byte hashes
-│   ├── Quantity.zig/ts      # u256 values with hex encoding
-│   ├── BlockTag.zig/ts      # earliest|finalized|safe|latest|pending
-│   └── BlockSpec.zig/ts     # Union: Quantity | BlockTag | Hash
-├── eth/                     # Ethereum namespace methods
-│   ├── getBalance/
-│   │   ├── eth_getBalance.json    # Stripped OpenRPC spec
-│   │   ├── eth_getBalance.zig     # Zig struct (Params/Result)
-│   │   └── eth_getBalance.ts      # TypeScript interface
-│   └── methods.zig/ts       # Namespace aggregator with type mappings
-├── debug/                   # Debug namespace methods
-├── engine/                  # Engine namespace methods
-├── JsonRpc.zig              # Root union combining all namespaces
-└── JsonRpc.ts               # Generic JSON-RPC 2.0 helpers
-```
-
-**Critical**: Only files in `src/types/` are hand-written. Everything else is generated.
+See the [generator guide](tools/README.md) for output examples and recovery after an interrupted generation.
 
 ## Zig 0.17.1
 
@@ -55,9 +29,10 @@ Build the pinned specification with `bun run build:spec` from
 
 ### Commands
 
-- `zig build clean` - Remove all generated code in `src/` (preserves `src/types/`)
+- Run `zig build clean` separately to remove only the owned outputs. Normal regeneration already replaces them.
 - `zig build generate` - Generate all method files from OpenRPC spec
-- `zig build test` - Run tests defined in `src/root.zig`
+- `zig build test` runs the module, generator, declaration emitter and Bun tests.
+- `bun run typecheck` checks the declarations. Run `bun run test:wire` and `bun run test:pack` for interoperability and consumer coverage.
 
 ### Build Configuration
 
@@ -108,16 +83,9 @@ export type Quantity = Hex & { readonly __brand: 'Quantity' }
 
 This creates compile-time type distinction without runtime overhead.
 
-**3. Union Type Helpers**:
+**3. Method types**
 
-```typescript
-export type JsonRpcParams<M extends JsonRpcMethod> =
-  M extends EthMethod ? EthParams<M> :
-  M extends DebugMethod ? DebugParams<M> :
-  never
-```
-
-Enables method-specific type extraction with IDE autocomplete.
+Use the generated `JsonRpcParams<M>` and `JsonRpcResult<M>` mappings. The [declaration tests](src/declarations.test-d.ts) exercise the public types, including invalid argument lists.
 
 ### Zig Patterns
 
@@ -171,39 +139,25 @@ pub const Params = struct {
 
 ### Core Type System
 
-All Ethereum types build on three primitives:
-
-- **Address**: 20 bytes, `^0x[0-9a-fA-F]{40}$`
-- **Hash**: 32 bytes, `^0x[0-9a-f]{64}$`
-- **Quantity**: u256, `^0x(0|[1-9a-f][0-9a-f]*)$` (no leading zeros)
-
-**Hex Normalization Rules**:
-- Always lowercase: `0x1a` not `0x1A`
-- No leading zeros: `0x0` not `0x00` (except zero itself)
-- Strict pattern validation in both languages
+Match the [primitive declarations](src/types/index.d.ts) and [validation tests](src/types/validation.test.ts). Addresses allow mixed-case hex digits. Hashes use 32 bytes of lowercase hex. Quantities use minimal lowercase hex with zero written as `0x0`. Zig quantities fit in a u256. General JavaScript and Go quantities have no digit cap. Use the bounded types for schemas with explicit widths.
 
 ### Error Handling
 
 - **Zig**: Use `!` return types, propagate with `try`
 - **TypeScript**: Runtime validation with throw on invalid input
-- **Validation**: Both languages validate against same regex patterns
+- **Validation**: Check the wire fixtures for the target language. TypeScript declarations alone do not validate input at runtime.
 
 ### Module Organization
 
-**For Tree-Shakability**:
-- Each method is separate import path
-- Namespace aggregators re-export methods
-- Import only what you use: `import * as eth_getBalance from '...'`
-- Root modules don't import implementation details
+Import methods and types from the public package entry point. The [package manifest](package.json) defines the available exports. Generated namespace modules feed the root exports.
 
 ## Development Workflow
 
 ### Adding New Methods
 
-1. Update `execution-apis` submodule (or modify `openrpc.json`)
-2. Run `zig build clean`
-3. Run `zig build generate`
-4. New method files appear automatically in `src/{namespace}/{method}/`
+1. For a specification update, update the submodule pin and rebuild the specification in `execution-apis/`. Treat the built JSON as an input artifact.
+2. Check the schema mappings and add a wire fixture. New namespaces also require an ownership update in `tools/outputs.zig`.
+3. Run `zig build generate`, then the checks above. Inspect `src/{namespace}/{method}/` to confirm the generated signatures and wire format.
 
 ### Modifying Core Types
 
@@ -217,41 +171,10 @@ All Ethereum types build on three primitives:
 - **TypeScript projects**: Import generated modules, use type-only imports where possible
 - **Never commit**: Generated files should not be committed to version control
 
-## Type Generation Logic
+## Type generation and quality checks
 
-The generator uses pattern matching on OpenRPC schemas:
+`tools/schema.zig` classifies patterns, enums and supported unions and determines the required positional prefix. The declaration emitter expands object properties and falls back to `unknown` for unsupported schemas. Zig and Go can retain raw JSON for complex values. Check nested properties separately when the outer wire shape alone is insufficient.
 
-```zig
-// Pattern recognition in tools/generate.zig
-if (pattern) |p| {
-    if (std.mem.eql(u8, p, "^0x[0-9a-fA-F]{40}$")) return "Address";
-    if (std.mem.eql(u8, p, "^0x[0-9a-f]{64}$")) return "Hash";
-    if (std.mem.eql(u8, p, "^0x(0|[1-9a-f][0-9a-f]*)$")) return "Quantity";
-}
-```
+Keep generated output deterministic. Test method names, argument order, required and optional parameters and invalid inputs against the built specification. Audit examples with [the schema tests](src/types/schema.test.ts) before using them as fixtures.
 
-**Schema Mapping**:
-- Pattern-based: Regex patterns → specific types
-- Enum-based: Fixed values → BlockTag
-- Union-based: "anyOf" schemas → BlockSpec (discriminated union)
-- Inline schemas: Everything expanded inline (no $refs)
-
-## Quality Assurance
-
-### Deterministic Generation
-- Same spec always produces identical output
-- No timestamps or randomness in generated code
-- Reproducible builds across environments
-
-### Cross-Language Consistency
-- Method names identical: `eth_getBalance` in both Zig and TypeScript
-- Parameter order matches: Array positions correspond between languages
-- Type validation uses same regex patterns
-- Error messages consistent between implementations
-
-### Memory Safety (Zig)
-- `GeneralPurposeAllocator` for predictable behavior
-- Proper `defer` cleanup of all allocations
-- No memory leaks even with 100MB+ JSON files
-
-**REMEMBER**: This codebase prioritizes type safety, cross-language consistency, and deterministic generation from a single source of truth.
+Use the allocator supplied by the runtime and release allocations with `defer` or `errdefer`. Keep the source JSON storage alive while decoded Zig values borrow from it.

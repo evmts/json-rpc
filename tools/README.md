@@ -1,23 +1,10 @@
 # Code Generation Tools
 
-This directory contains the Zig programs that generate type-safe Ethereum JSON-RPC method definitions from the official OpenRPC specification.
-
-## Overview
-
-The code generation process transforms the [Ethereum Execution API OpenRPC specification](../execution-apis/openrpc.json) into type-safe TypeScript interfaces and Zig structs. This ensures that all 65+ JSON-RPC methods have consistent, validated type definitions across both languages.
+The Zig tools here generate Ethereum JSON-RPC bindings from the [Execution API specification](https://github.com/ethereum/execution-apis). Follow [Build from Source](../README.md#build-from-source) to create `execution-apis/openrpc.json` inside the pinned submodule. A fresh submodule checkout still needs that build step.
 
 ## Architecture
 
-```
-execution-apis/openrpc.json (15,598 lines)
-            ↓
-    tools/generate.zig (900+ lines)
-            ↓
-    src/
-    ├── eth/      - 40 methods
-    ├── debug/    - 5 methods
-    └── engine/   - 20 methods
-```
+`generate.zig` reads the built specification. [schema.zig](schema.zig) classifies wire types and [typescript.zig](typescript.zig) emits declarations. [outputs.zig](outputs.zig) defines which parts of `src/` generation and cleanup can replace.
 
 ## Files
 
@@ -32,15 +19,8 @@ The main code generator that:
    - `{method}.js` - JavaScript method name
    - `{method}.d.ts` - Positional TypeScript declarations
    - `{method}.go` - Go Params/Result structs
-4. Generates namespace aggregators (`methods.zig`, `methods.d.ts`)
-5. Generates root combinators (`JsonRpc.zig`, `JsonRpc.d.ts`)
-
-**Key Features:**
-- Pattern-based type inference (recognizes Address, Hash, Quantity by regex)
-- Enum detection for BlockTag
-- Union type generation for BlockSpec (anyOf schemas)
-- Inline schema expansion (no $refs)
-- Cross-language JSON serialization consistency
+4. Emits namespace aggregators for populated namespaces (`methods.zig`, `methods.js`, `methods.d.ts` and `methods.go`)
+5. Generates root combinators (`JsonRpc.zig`, `JsonRpc.js`, `JsonRpc.d.ts` and `jsonrpc.go`)
 
 ### `clean.zig`
 
@@ -50,16 +30,14 @@ Shares the output list in `outputs.zig` with the generator. Any deletion failure
 
 ## Usage
 
+Once the specification is built, run these from the repository root.
+
 ```bash
-# Clean generated code
-zig build clean
-
-# Generate all method files
 zig build generate
-
-# Generate and run tests in order
 zig build test
 ```
+
+Generation replaces obsolete outputs. Run `zig build clean` separately only when you want to remove generated files. If an operation is interrupted, inspect `.json-rpc-stage/old` before retrying.
 
 ## Generation Process
 
@@ -102,10 +80,13 @@ pub const Result = struct {
 #### TypeScript declaration example
 
 ```typescript
-import type { Address, BlockSpec, Quantity } from '../../types/index.js'
+import type { Address, BlockTag, Hash, Hex, Quantity, Uint64, Uint256 } from '../../types/index.js'
 
 export declare const method: 'eth_getBalance'
-export type Params = [address: Address, block: BlockSpec]
+export type Params = [
+  address: Address,
+  block: (Quantity | BlockTag | Hash),
+]
 export type Result = Quantity
 ```
 
@@ -121,16 +102,7 @@ Update shared patterns and kinds in `schema.zig`, add any primitive implementati
 
 ## Testing
 
-See `../src/root.zig` for comprehensive tests covering:
-- Type serialization/deserialization
-- Method parameter encoding
-- JSON roundtrip validation
-- Error handling
-
-Run tests with:
-```bash
-zig build test
-```
+The `zig build test` step includes [module tests](../src/root.zig), generator tests, TypeScript emitter tests and `bun test src`. Check public declarations with `bun run typecheck`. Run `bun run test:wire` for the Go and Node.js interoperability checks.
 
 ## References
 
