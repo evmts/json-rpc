@@ -261,11 +261,27 @@ test "every generated method decodes params and results through std.json" {
             try roundTrip(Params, comptime sampleParams(Params));
             try roundTrip(Result, comptime sample(@FieldType(Result, "value")));
             try reject(Params, "null");
+            if (comptime @typeInfo(Params).@"struct".field_names.len == 0) {
+                try reject(Params, "[1]");
+            }
             try reject(Result, "-1");
             const tag = try Namespace.fromMethodName(name);
             try testing.expectEqualStrings(name, @tagName(tag));
         }
     }
+}
+
+test "zero-argument ETH methods use the expected result types" {
+    inline for (.{ eth.BlobBaseFee, eth.BlockNumber, eth.ChainId, eth.GasPrice }) |Method| {
+        try testing.expect(@FieldType(Method.Result, "value") == types.Quantity);
+        try roundTrip(Method.Result, "\"0x1\"");
+    }
+    try testing.expect(@FieldType(eth.Coinbase.Result, "value") == types.Address);
+    try testing.expect(@FieldType(eth.Accounts.Result, "value") == []const types.Address);
+    const address = comptime sample(types.Address);
+    try roundTrip(eth.Coinbase.Result, address);
+    try roundTrip(eth.Accounts.Result, "[" ++ address ++ "," ++ address ++ "]");
+    try reject(eth.Accounts.Result, "[" ++ address ++ ",false]");
 }
 
 test "positional arrays, data, nullable results and nested objects retain their wire format" {
