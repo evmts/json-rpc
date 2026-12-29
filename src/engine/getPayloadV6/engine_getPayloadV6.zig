@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Obtains execution payload from payload build process
 ///
-/// Example:
-/// Payload id: "0x0000000038fa5dd"
-/// Result: ...
-///
 /// Implements the `engine_getPayloadV6` JSON-RPC method.
 pub const EngineGetPayloadV6 = @This();
 
@@ -16,7 +12,7 @@ pub const method = "engine_getPayloadV6";
 /// Parameters for `engine_getPayloadV6`
 pub const Params = struct {
     /// 8 hex encoded bytes
-    payload_id: types.Quantity,
+    payload_id: types.PayloadId,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
@@ -26,17 +22,17 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
-            .payload_id = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
+            .payload_id = try std.json.innerParseFromValue(types.PayloadId, allocator, source.array.items[0], options),
         };
     }
 };
 
 /// Result for `engine_getPayloadV6`
 pub const Result = struct {
-    value: types.Quantity,
+    value: types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -44,7 +40,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(types.Object, allocator, source, options),
         };
     }
 };

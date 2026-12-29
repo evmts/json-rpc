@@ -3,12 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the merkle proof for a given account and optionally some storage keys.
 ///
-/// Example:
-/// Address: "0xe5cB067E90D5Cd1F8052B83562Ae670bA4A211a8"
-/// StorageKeys: ...
-/// Block: "latest"
-/// Result: ...
-///
 /// Implements the `eth_getProof` JSON-RPC method.
 pub const EthGetProof = @This();
 
@@ -20,7 +14,7 @@ pub const Params = struct {
     /// hex encoded address
     address: types.Address,
     /// Storage keys
-    storagekeys: types.Quantity,
+    storagekeys: []const types.Data32,
     /// Block number, tag, or block hash
     block: types.BlockSpec,
 
@@ -34,11 +28,11 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 3) return error.InvalidParamCount;
+        if (source.array.items.len != 3) return error.UnexpectedToken;
 
         return Params{
             .address = try std.json.innerParseFromValue(types.Address, allocator, source.array.items[0], options),
-            .storagekeys = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[1], options),
+            .storagekeys = try std.json.innerParseFromValue([]const types.Data32, allocator, source.array.items[1], options),
             .block = try std.json.innerParseFromValue(types.BlockSpec, allocator, source.array.items[2], options),
         };
     }
@@ -47,7 +41,7 @@ pub const Params = struct {
 /// Result for `eth_getProof`
 pub const Result = struct {
     /// Account proof
-    value: types.Quantity,
+    value: types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -55,7 +49,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(types.Object, allocator, source, options),
         };
     }
 };

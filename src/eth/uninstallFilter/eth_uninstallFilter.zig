@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Uninstalls a filter with given id.
 ///
-/// Example:
-/// Filter identifier: "0x01"
-/// Result: true
-///
 /// Implements the `eth_uninstallFilter` JSON-RPC method.
 pub const EthUninstallFilter = @This();
 
@@ -26,7 +22,7 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
             .filter_identifier = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
@@ -36,7 +32,7 @@ pub const Params = struct {
 
 /// Result for `eth_uninstallFilter`
 pub const Result = struct {
-    value: types.Quantity,
+    value: bool,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -44,7 +40,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(bool, allocator, source, options),
         };
     }
 };

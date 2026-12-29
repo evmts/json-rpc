@@ -22,6 +22,29 @@ const engine_newPayloadV3 = @import("newPayloadV3/engine_newPayloadV3.zig");
 const engine_newPayloadV4 = @import("newPayloadV4/engine_newPayloadV4.zig");
 const engine_newPayloadV5 = @import("newPayloadV5/engine_newPayloadV5.zig");
 
+pub const Methods = struct {
+    pub const ExchangeCapabilities = engine_exchangeCapabilities;
+    pub const ExchangeTransitionConfigurationV1 = engine_exchangeTransitionConfigurationV1;
+    pub const ForkchoiceUpdatedV1 = engine_forkchoiceUpdatedV1;
+    pub const ForkchoiceUpdatedV2 = engine_forkchoiceUpdatedV2;
+    pub const ForkchoiceUpdatedV3 = engine_forkchoiceUpdatedV3;
+    pub const GetBlobsV1 = engine_getBlobsV1;
+    pub const GetBlobsV2 = engine_getBlobsV2;
+    pub const GetPayloadBodiesByHashV1 = engine_getPayloadBodiesByHashV1;
+    pub const GetPayloadBodiesByRangeV1 = engine_getPayloadBodiesByRangeV1;
+    pub const GetPayloadV1 = engine_getPayloadV1;
+    pub const GetPayloadV2 = engine_getPayloadV2;
+    pub const GetPayloadV3 = engine_getPayloadV3;
+    pub const GetPayloadV4 = engine_getPayloadV4;
+    pub const GetPayloadV5 = engine_getPayloadV5;
+    pub const GetPayloadV6 = engine_getPayloadV6;
+    pub const NewPayloadV1 = engine_newPayloadV1;
+    pub const NewPayloadV2 = engine_newPayloadV2;
+    pub const NewPayloadV3 = engine_newPayloadV3;
+    pub const NewPayloadV4 = engine_newPayloadV4;
+    pub const NewPayloadV5 = engine_newPayloadV5;
+};
+
 /// Tagged union of all engine namespace methods
 /// Maps method names to their corresponding parameter and result types
 pub const EngineMethod = union(enum) {

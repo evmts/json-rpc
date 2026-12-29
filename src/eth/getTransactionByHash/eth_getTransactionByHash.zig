@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the information about a transaction requested by transaction hash.
 ///
-/// Example:
-/// Transaction hash: "0xa52be92809541220ee0aaaede6047d9a6c5d0cd96a517c854d944ee70a0ebb44"
-/// Result: ...
-///
 /// Implements the `eth_getTransactionByHash` JSON-RPC method.
 pub const EthGetTransactionByHash = @This();
 
@@ -26,7 +22,7 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
             .transaction_hash = try std.json.innerParseFromValue(types.Hash, allocator, source.array.items[0], options),
@@ -36,7 +32,7 @@ pub const Params = struct {
 
 /// Result for `eth_getTransactionByHash`
 pub const Result = struct {
-    value: types.Quantity,
+    value: ?types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -44,7 +40,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(?types.Object, allocator, source, options),
         };
     }
 };

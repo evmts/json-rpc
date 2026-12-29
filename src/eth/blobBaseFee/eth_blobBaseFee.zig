@@ -3,9 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the base fee per blob gas in wei.
 ///
-/// Example:
-/// Result: "0x3f5694c1f"
-///
 /// Implements the `eth_blobBaseFee` JSON-RPC method.
 pub const EthBlobBaseFee = @This();
 
@@ -17,12 +14,13 @@ pub const Params = struct {
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         _ = self;
-        try jws.write(.{});
+        try jws.beginArray();
+        try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         _ = allocator;
-        _ = source;
+        if (source != .array or source.array.items.len != 0) return error.UnexpectedToken;
         _ = options;
         return Params{};
     }

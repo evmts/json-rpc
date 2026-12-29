@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Polling method for the filter with the given ID (created using `eth_newFilter`). Returns an array of logs, block hashes, or transaction hashes since last poll, depending on the installed filter.
 ///
-/// Example:
-/// Filter identifier: "0x01"
-/// Result: ...
-///
 /// Implements the `eth_getFilterChanges` JSON-RPC method.
 pub const EthGetFilterChanges = @This();
 
@@ -26,7 +22,7 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
             .filter_identifier = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
@@ -37,7 +33,7 @@ pub const Params = struct {
 /// Result for `eth_getFilterChanges`
 pub const Result = struct {
     /// Filter results
-    value: types.Quantity,
+    value: []const types.Json,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -45,7 +41,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Json, allocator, source, options),
         };
     }
 };

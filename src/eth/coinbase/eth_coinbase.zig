@@ -3,9 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the client coinbase address.
 ///
-/// Example:
-/// Result: "0xfe3b557e8fb62b89f4916b721be55ceb828dbd73"
-///
 /// Implements the `eth_coinbase` JSON-RPC method.
 pub const EthCoinbase = @This();
 
@@ -17,12 +14,13 @@ pub const Params = struct {
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         _ = self;
-        try jws.write(.{});
+        try jws.beginArray();
+        try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         _ = allocator;
-        _ = source;
+        if (source != .array or source.array.items.len != 0) return error.UnexpectedToken;
         _ = options;
         return Params{};
     }

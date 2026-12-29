@@ -153,8 +153,9 @@ contain outdated wire types. Follow **Build from Source** through
 ```
 
 The [consumer project](test/zig-consumer) checks the public modules against
-the method union and serializes a block lookup to `["latest",false]`. The
-command exits successfully when both tests pass.
+the method union, serializes a block lookup to `["latest",false]` and checks
+that nested fields survive a round trip through the block, transaction and
+receipt result types. The command exits successfully when all tests pass.
 
 For a sibling checkout named `json-rpc`, add
 `.specs = .{ .path = "../json-rpc" },` to `.dependencies` in your

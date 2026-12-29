@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Fetch blobs from the blob mempool
 ///
-/// Example:
-/// Blob versioned hashes: ...
-/// Result: ...
-///
 /// Implements the `engine_getBlobsV2` JSON-RPC method.
 pub const EngineGetBlobsV2 = @This();
 
@@ -15,7 +11,7 @@ pub const method = "engine_getBlobsV2";
 
 /// Parameters for `engine_getBlobsV2`
 pub const Params = struct {
-    blob_versioned_hashes: types.Quantity,
+    blob_versioned_hashes: []const types.Hash,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
@@ -25,17 +21,17 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
-            .blob_versioned_hashes = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
+            .blob_versioned_hashes = try std.json.innerParseFromValue([]const types.Hash, allocator, source.array.items[0], options),
         };
     }
 };
 
 /// Result for `engine_getBlobsV2`
 pub const Result = struct {
-    value: types.Quantity,
+    value: []const types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -43,7 +39,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Object, allocator, source, options),
         };
     }
 };

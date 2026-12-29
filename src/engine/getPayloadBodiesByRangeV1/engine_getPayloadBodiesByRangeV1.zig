@@ -3,11 +3,6 @@ const types = @import("../../types.zig");
 
 /// Given a range of block numbers returns bodies of the corresponding execution payloads
 ///
-/// Example:
-/// Starting block number: "0x20"
-/// Number of blocks to return: "0x2"
-/// Result: ...
-///
 /// Implements the `engine_getPayloadBodiesByRangeV1` JSON-RPC method.
 pub const EngineGetPayloadBodiesByRangeV1 = @This();
 
@@ -17,9 +12,9 @@ pub const method = "engine_getPayloadBodiesByRangeV1";
 /// Parameters for `engine_getPayloadBodiesByRangeV1`
 pub const Params = struct {
     /// hex encoded 64 bit unsigned integer
-    starting_block_number: types.Quantity,
+    starting_block_number: types.Uint64,
     /// hex encoded 64 bit unsigned integer
-    number_of_blocks_to_return: types.Quantity,
+    number_of_blocks_to_return: types.Uint64,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
@@ -30,18 +25,18 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 2) return error.InvalidParamCount;
+        if (source.array.items.len != 2) return error.UnexpectedToken;
 
         return Params{
-            .starting_block_number = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
-            .number_of_blocks_to_return = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[1], options),
+            .starting_block_number = try std.json.innerParseFromValue(types.Uint64, allocator, source.array.items[0], options),
+            .number_of_blocks_to_return = try std.json.innerParseFromValue(types.Uint64, allocator, source.array.items[1], options),
         };
     }
 };
 
 /// Result for `engine_getPayloadBodiesByRangeV1`
 pub const Result = struct {
-    value: types.Quantity,
+    value: []const types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -49,7 +44,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Object, allocator, source, options),
         };
     }
 };

@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns an array of all logs matching the specified filter.
 ///
-/// Example:
-/// Filter: ...
-/// Result: ...
-///
 /// Implements the `eth_getLogs` JSON-RPC method.
 pub const EthGetLogs = @This();
 
@@ -16,7 +12,7 @@ pub const method = "eth_getLogs";
 /// Parameters for `eth_getLogs`
 pub const Params = struct {
     /// filter
-    filter: types.Quantity,
+    filter: types.Object,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
@@ -26,10 +22,10 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
-            .filter = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
+            .filter = try std.json.innerParseFromValue(types.Object, allocator, source.array.items[0], options),
         };
     }
 };
@@ -37,7 +33,7 @@ pub const Params = struct {
 /// Result for `eth_getLogs`
 pub const Result = struct {
     /// Filter results
-    value: types.Quantity,
+    value: []const types.Json,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -45,7 +41,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Json, allocator, source, options),
         };
     }
 };

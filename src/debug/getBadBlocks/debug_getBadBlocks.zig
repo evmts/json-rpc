@@ -3,9 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns an array of recent bad blocks that the client has seen on the network.
 ///
-/// Example:
-/// Result: ...
-///
 /// Implements the `debug_getBadBlocks` JSON-RPC method.
 pub const DebugGetBadBlocks = @This();
 
@@ -17,12 +14,13 @@ pub const Params = struct {
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         _ = self;
-        try jws.write(.{});
+        try jws.beginArray();
+        try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         _ = allocator;
-        _ = source;
+        if (source != .array or source.array.items.len != 0) return error.UnexpectedToken;
         _ = options;
         return Params{};
     }
@@ -31,7 +29,7 @@ pub const Params = struct {
 /// Result for `debug_getBadBlocks`
 pub const Result = struct {
     /// Bad block array
-    value: types.Quantity,
+    value: []const types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -39,7 +37,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Object, allocator, source, options),
         };
     }
 };

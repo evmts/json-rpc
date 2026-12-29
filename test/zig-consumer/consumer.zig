@@ -28,3 +28,23 @@ test "a generated path dependency accepts a tag and boolean" {
     try std.testing.expectEqualStrings("debug_getRawBlock", specs.debug.GetRawBlock.method);
     try std.testing.expectEqualStrings("engine_getPayloadV1", specs.engine.GetPayloadV1.method);
 }
+
+test "nullable object results keep their nested fields" {
+    const input =
+        \\{"blockHash":"0xab","logs":[{"topics":[],"removed":false}],"to":null}
+    ;
+    inline for (.{
+        specs.eth.GetBlockByNumber,
+        specs.eth.GetTransactionByHash,
+        specs.eth.GetTransactionReceipt,
+    }) |Method| {
+        // Decoded objects borrow from source, so it must outlive the encoding.
+        const source = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
+        defer source.deinit();
+        const decoded = try std.json.parseFromValue(Method.Result, std.testing.allocator, source.value, .{});
+        defer decoded.deinit();
+        const json = try std.json.Stringify.valueAlloc(std.testing.allocator, decoded.value, .{});
+        defer std.testing.allocator.free(json);
+        try std.testing.expectEqualStrings(input, json);
+    }
+}

@@ -7,6 +7,14 @@ const debug_getRawHeader = @import("getRawHeader/debug_getRawHeader.zig");
 const debug_getRawReceipts = @import("getRawReceipts/debug_getRawReceipts.zig");
 const debug_getRawTransaction = @import("getRawTransaction/debug_getRawTransaction.zig");
 
+pub const Methods = struct {
+    pub const GetBadBlocks = debug_getBadBlocks;
+    pub const GetRawBlock = debug_getRawBlock;
+    pub const GetRawHeader = debug_getRawHeader;
+    pub const GetRawReceipts = debug_getRawReceipts;
+    pub const GetRawTransaction = debug_getRawTransaction;
+};
+
 /// Tagged union of all debug namespace methods
 /// Maps method names to their corresponding parameter and result types
 pub const DebugMethod = union(enum) {

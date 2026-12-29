@@ -3,11 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the nonce of an account in the state. NOTE: The name eth_getTransactionCount reflects the historical fact that an account's nonce and sent transaction count were the same. After the Pectra fork, with the inclusion of EIP-7702, this is no longer true.
 ///
-/// Example:
-/// Address: "0xc94770007dda54cF92009BFF0dE90c06F603a09f"
-/// Block: "latest"
-/// Result: "0x1"
-///
 /// Implements the `eth_getTransactionCount` JSON-RPC method.
 pub const EthGetTransactionCount = @This();
 
@@ -30,7 +25,7 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 2) return error.InvalidParamCount;
+        if (source.array.items.len != 2) return error.UnexpectedToken;
 
         return Params{
             .address = try std.json.innerParseFromValue(types.Address, allocator, source.array.items[0], options),

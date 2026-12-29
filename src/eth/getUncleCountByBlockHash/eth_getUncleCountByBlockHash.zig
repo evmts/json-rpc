@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns the number of uncles in a block from a block matching the given block hash.
 ///
-/// Example:
-/// Block hash: "0xb3b20624f8f0f86eb50dd04688409e5cea4bd02d700bf6e79e9384d47d6a5a35"
-/// Result: "0x1"
-///
 /// Implements the `eth_getUncleCountByBlockHash` JSON-RPC method.
 pub const EthGetUncleCountByBlockHash = @This();
 
@@ -16,27 +12,27 @@ pub const method = "eth_getUncleCountByBlockHash";
 /// Parameters for `eth_getUncleCountByBlockHash`
 pub const Params = struct {
     /// 32 byte hex value
-    block_hash: types.Hash,
+    block_hash: ?types.Hash = null,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
-        try jws.write(self.block_hash);
+        if (self.block_hash) |value| try jws.write(value);
         try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len > 1) return error.UnexpectedToken;
 
         return Params{
-            .block_hash = try std.json.innerParseFromValue(types.Hash, allocator, source.array.items[0], options),
+            .block_hash = if (source.array.items.len > 0) try std.json.innerParseFromValue(types.Hash, allocator, source.array.items[0], options) else null,
         };
     }
 };
 
 /// Result for `eth_getUncleCountByBlockHash`
 pub const Result = struct {
-    value: types.Quantity,
+    value: ?types.Quantity,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -44,7 +40,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(?types.Quantity, allocator, source, options),
         };
     }
 };

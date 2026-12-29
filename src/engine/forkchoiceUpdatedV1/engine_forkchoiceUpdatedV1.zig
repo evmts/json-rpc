@@ -3,11 +3,6 @@ const types = @import("../../types.zig");
 
 /// Updates the forkchoice state
 ///
-/// Example:
-/// Forkchoice state: ...
-/// Payload attributes: ...
-/// Result: ...
-///
 /// Implements the `engine_forkchoiceUpdatedV1` JSON-RPC method.
 pub const EngineForkchoiceUpdatedV1 = @This();
 
@@ -17,24 +12,24 @@ pub const method = "engine_forkchoiceUpdatedV1";
 /// Parameters for `engine_forkchoiceUpdatedV1`
 pub const Params = struct {
     /// Forkchoice state object V1
-    forkchoice_state: types.Quantity,
+    forkchoice_state: types.Object,
     /// Payload attributes object V1
-    payload_attributes: types.Quantity,
+    payload_attributes: ?types.Object = null,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
         try jws.write(self.forkchoice_state);
-        try jws.write(self.payload_attributes);
+        if (self.payload_attributes) |value| try jws.write(value);
         try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 2) return error.InvalidParamCount;
+        if (source.array.items.len < 1 or source.array.items.len > 2) return error.UnexpectedToken;
 
         return Params{
-            .forkchoice_state = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
-            .payload_attributes = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[1], options),
+            .forkchoice_state = try std.json.innerParseFromValue(types.Object, allocator, source.array.items[0], options),
+            .payload_attributes = if (source.array.items.len > 1) try std.json.innerParseFromValue(types.Object, allocator, source.array.items[1], options) else null,
         };
     }
 };
@@ -42,7 +37,7 @@ pub const Params = struct {
 /// Result for `engine_forkchoiceUpdatedV1`
 pub const Result = struct {
     /// Forkchoice updated response
-    value: types.Quantity,
+    value: types.Object,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -50,7 +45,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(types.Object, allocator, source, options),
         };
     }
 };

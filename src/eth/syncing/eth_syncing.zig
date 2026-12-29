@@ -3,9 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns an object with data about the sync status or false.
 ///
-/// Example:
-/// Result: ...
-///
 /// Implements the `eth_syncing` JSON-RPC method.
 pub const EthSyncing = @This();
 
@@ -17,12 +14,13 @@ pub const Params = struct {
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         _ = self;
-        try jws.write(.{});
+        try jws.beginArray();
+        try jws.endArray();
     }
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         _ = allocator;
-        _ = source;
+        if (source != .array or source.array.items.len != 0) return error.UnexpectedToken;
         _ = options;
         return Params{};
     }
@@ -31,7 +29,7 @@ pub const Params = struct {
 /// Result for `eth_syncing`
 pub const Result = struct {
     /// Syncing status
-    value: types.Quantity,
+    value: types.ObjectOrBool,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -39,7 +37,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue(types.ObjectOrBool, allocator, source, options),
         };
     }
 };

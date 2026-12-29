@@ -3,10 +3,6 @@ const types = @import("../../types.zig");
 
 /// Returns an array of EIP-2718 binary-encoded receipts.
 ///
-/// Example:
-/// Block: "0x32026E"
-/// Result: ...
-///
 /// Implements the `debug_getRawReceipts` JSON-RPC method.
 pub const DebugGetRawReceipts = @This();
 
@@ -16,7 +12,7 @@ pub const method = "debug_getRawReceipts";
 /// Parameters for `debug_getRawReceipts`
 pub const Params = struct {
     /// Block number or tag
-    block: types.Quantity,
+    block: types.BlockNumberOrTag,
 
     pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {
         try jws.beginArray();
@@ -26,10 +22,10 @@ pub const Params = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Params {
         if (source != .array) return error.UnexpectedToken;
-        if (source.array.items.len != 1) return error.InvalidParamCount;
+        if (source.array.items.len != 1) return error.UnexpectedToken;
 
         return Params{
-            .block = try std.json.innerParseFromValue(types.Quantity, allocator, source.array.items[0], options),
+            .block = try std.json.innerParseFromValue(types.BlockNumberOrTag, allocator, source.array.items[0], options),
         };
     }
 };
@@ -37,7 +33,7 @@ pub const Params = struct {
 /// Result for `debug_getRawReceipts`
 pub const Result = struct {
     /// Receipt array
-    value: types.Quantity,
+    value: []const types.Data,
 
     pub fn jsonStringify(self: Result, jws: *std.json.Stringify) !void {
         try jws.write(self.value);
@@ -45,7 +41,7 @@ pub const Result = struct {
 
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, source: std.json.Value, options: std.json.ParseOptions) !Result {
         return Result{
-            .value = try std.json.innerParseFromValue(types.Quantity, allocator, source, options),
+            .value = try std.json.innerParseFromValue([]const types.Data, allocator, source, options),
         };
     }
 };
