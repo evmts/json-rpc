@@ -1,0 +1,21 @@
+{
+ "retrieved": "2026-12-25",
+ "npm_package": {"name": "@tevm/json-rpc", "status": 404, "url": "https://registry.npmjs.org/@tevm%2fjson-rpc"},
+ "release_tags": {"count": 0, "command": "git ls-remote https://github.com/evmts/json-rpc 'refs/tags/*'"},
+ "npm_downloads": {
+  "window": "trailing month, as returned by the npm registry search endpoint",
+  "endpoint": "https://registry.npmjs.org/-/v1/search?size=5&text=<name>",
+  "rows": [
+   {"name": "ox", "monthly": 68767637, "version": "1.10.7", "published": "2026-12-17"},
+   {"name": "viem", "monthly": 44038962, "version": "2.58.15", "published": "2026-12-21"},
+   {"name": "ethers", "monthly": 21752720, "version": "6.18.0", "published": "2026-12-19"},
+   {"name": "web3", "monthly": 3550218, "version": "4.16.0", "published": "2024-12-03"}
+  ]
+ },
+ "viem_depends_on_ox": {"range": "0.16.9", "url": "https://registry.npmjs.org/viem/latest"},
+ "unavailable": [
+  "GitHub stars, forks, dependents, issues (api.github.com refused this repository in the authoring sandbox)",
+  "npm downloads for @tevm/json-rpc (no package on the registry)",
+  "production users (no dated public source located)"
+ ]
+}

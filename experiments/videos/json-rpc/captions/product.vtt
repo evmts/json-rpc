@@ -1,0 +1,71 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.900
+Build an eth_getBalance request in Zig, then read the reply, using this project's types.
+
+2
+00:00:05.900 --> 00:00:10.800
+Every command here was run on 25 December 2026. No live node was called.
+
+3
+00:00:10.800 --> 00:00:14.200
+You need Zig 0.17.1 and the repository source.
+
+4
+00:00:14.200 --> 00:00:19.700
+The npm package named in the README was
+not on the registry, so import the source.
+
+5
+00:00:19.700 --> 00:00:23.200
+Import the module as specs, then fill in Params.
+
+6
+00:00:23.200 --> 00:00:28.400
+The address becomes 20 raw bytes. The block can be a number, a tag or a hash.
+
+7
+00:00:28.400 --> 00:00:32.300
+Mind the capital G: the module exports eth.GetBalance.
+
+8
+00:00:32.300 --> 00:00:36.400
+Compile the example with src/root.zig as the specs module.
+
+9
+00:00:36.400 --> 00:00:42.700
+Run it with an address and a block tag. It prints a complete JSON-RPC request.
+
+10
+00:00:42.700 --> 00:00:47.500
+Is it right? The official spec ships recorded request and reply pairs.
+
+11
+00:00:47.500 --> 00:00:53.200
+Our bytes match get-balance.io exactly. The block hash version matches too.
+
+12
+00:00:53.200 --> 00:00:56.700
+The same fixture records the node's reply: 0x56.
+
+13
+00:00:56.700 --> 00:01:02.100
+Decoding reads it as a Quantity, an unsigned 256-bit integer: 86 wei.
+
+14
+00:01:02.100 --> 00:01:06.800
+Bad input stops early. A short address returns InvalidAddressLength.
+
+15
+00:01:06.800 --> 00:01:11.500
+One gap: the generated Result parser does not compile on Zig 0.17.1.
+
+16
+00:01:11.500 --> 00:01:15.000
+So the example calls Quantity.fromString itself.
+
+17
+00:01:15.000 --> 00:01:22.600
+Four signs of success: it compiles, the bytes match,
+the reply decodes, and bad input fails.

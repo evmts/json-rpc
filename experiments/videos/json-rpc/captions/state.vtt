@@ -1,0 +1,69 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:06.200
+evmts/json-rpc turns Ethereum's official RPC specification
+into typed Zig, JavaScript and Go.
+
+2
+00:00:06.200 --> 00:00:11.300
+The spec it is pinned to defines 65 methods: 40 eth, 20 engine and 5 debug.
+
+3
+00:00:11.300 --> 00:00:15.400
+The work arrived in one burst: 43 commits in October 2025.
+
+4
+00:00:15.400 --> 00:00:19.800
+Then thirteen quiet months, until two commits in December 2026.
+
+5
+00:00:19.800 --> 00:00:24.600
+Those moved the build to Zig 0.17.1 and npm publishing to GitHub OIDC.
+
+6
+00:00:24.600 --> 00:00:30.400
+The README says npm install, but the registry
+had no such package on 25 December 2026.
+
+7
+00:00:30.400 --> 00:00:35.000
+There is no release tag either, so there are no downloads to count.
+
+8
+00:00:35.000 --> 00:00:40.600
+Stars, dependents and users are unavailable
+here. This video does not estimate them.
+
+9
+00:00:40.600 --> 00:00:45.900
+Meanwhile, established JavaScript libraries for Ethereum are heavily installed.
+
+10
+00:00:45.900 --> 00:00:52.300
+ox and viem ship typed RPC definitions of their own.
+viem depends on ox, so their counts overlap.
+
+11
+00:00:52.300 --> 00:00:58.000
+Downloads include build servers and indirect installs. They are not a count of users.
+
+12
+00:00:58.000 --> 00:01:02.400
+The project is pinned to the spec as it was on 14 October 2025.
+
+13
+00:01:02.400 --> 00:01:07.200
+Upstream has since gone from 65 methods to 94: 31 added and 2 removed.
+
+14
+00:01:07.200 --> 00:01:12.600
+The additions include subscriptions, debug tracing and transaction pool queries.
+
+15
+00:01:12.600 --> 00:01:17.900
+So today it is a working generator: it rebuilds cleanly and its 41 tests pass.
+
+16
+00:01:17.900 --> 00:01:24.400
+The evidence points to two next steps: publish the package, and refresh the spec.

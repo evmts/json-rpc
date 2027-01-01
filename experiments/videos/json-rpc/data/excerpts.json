@@ -1,0 +1,88 @@
+{
+ "infer_address": {
+  "file": "tools/generate.zig",
+  "first": 381,
+  "lines": [
+   "        // Address pattern: ^0x[0-9a-fA-F]{40}$",
+   "        if (std.mem.indexOf(u8, pattern_str, \"{40}\") != null) {",
+   "            return \"types.Address\";",
+   "        }"
+  ]
+ },
+ "infer_quantity": {
+  "file": "tools/generate.zig",
+  "first": 391,
+  "lines": [
+   "        // Quantity pattern: ^0x(0|[1-9a-f][0-9a-f]*)$",
+   "        if (std.mem.indexOf(u8, pattern_str, \"[1-9a-f]\") != null) {",
+   "            return \"types.Quantity\";",
+   "        }"
+  ]
+ },
+ "infer_default": {
+  "file": "tools/generate.zig",
+  "first": 402,
+  "lines": [
+   "    // Default to Quantity for unrecognized patterns",
+   "    return \"types.Quantity\";",
+   "}"
+  ]
+ },
+ "params": {
+  "file": "src/eth/getBalance/eth_getBalance.zig",
+  "first": 24,
+  "lines": [
+   "    pub fn jsonStringify(self: Params, jws: *std.json.Stringify) !void {",
+   "        try jws.beginArray();",
+   "        try jws.write(self.address);",
+   "        try jws.write(self.block);",
+   "        try jws.endArray();",
+   "    }"
+  ]
+ },
+ "address": {
+  "file": "src/types/Address.zig",
+  "first": 61,
+  "lines": [
+   "    const hex_chars = \"0123456789abcdef\";",
+   "    for (self.bytes, 0..) |byte, i| {",
+   "        buf[2 + i * 2] = hex_chars[byte >> 4];",
+   "        buf[2 + i * 2 + 1] = hex_chars[byte & 0x0F];",
+   "    }",
+   "",
+   "    try jws.write(&buf);"
+  ]
+ },
+ "block": {
+  "file": "src/types/BlockSpec.zig",
+  "first": 46,
+  "lines": [
+   "    pub fn jsonStringify(self: BlockSpec, jws: *std.json.Stringify) !void {",
+   "        switch (self) {",
+   "            .number => |qty| try qty.jsonStringify(jws),",
+   "            .tag => |t| try t.jsonStringify(jws),",
+   "            .hash => |h| try h.jsonStringify(jws),",
+   "        }",
+   "    }"
+  ]
+ },
+ "broken": {
+  "file": "src/eth/getBlockByNumber/eth_getBlockByNumber.zig",
+  "first": 21,
+  "lines": [
+   "    /// hydrated",
+   "    hydrated transactions: types.Quantity,"
+  ]
+ },
+ "root": {
+  "file": "src/root.zig",
+  "first": 6,
+  "lines": [
+   "pub const eth = struct {",
+   "    pub const GetBalance = @import(\"eth/getBalance/eth_getBalance.zig\");",
+   "    pub const BlockNumber = @import(\"eth/blockNumber/eth_blockNumber.zig\");",
+   "    pub const ChainId = @import(\"eth/chainId/eth_chainId.zig\");",
+   "};"
+  ]
+ }
+}

@@ -1,0 +1,177 @@
+{
+ "sha": "91e167db12a5d4a0959635c51ca2c4205ae1c945",
+ "spec_pin": "c138ce09bc9d52cf5c4e77d077a23cb2bef96790",
+ "spec_upstream": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+ "namespaces": {
+  "debug": 5,
+  "engine": 20,
+  "eth": 40
+ },
+ "inferred": {
+  "default": 103,
+  "Quantity": 19,
+  "Hash": 12,
+  "BlockSpec": 8,
+  "Address": 7
+ },
+ "default_shapes": {
+  "object": 36,
+  "oneOf": 26,
+  "array": 20,
+  "string": 17,
+  "boolean": 3,
+  "untyped": 1
+ },
+ "emitted_fields": {
+  "Quantity": 122,
+  "Hash": 12,
+  "BlockSpec": 8,
+  "Address": 7
+ },
+ "zig_parses": [
+  "debug_getBadBlocks",
+  "debug_getRawBlock",
+  "debug_getRawHeader",
+  "debug_getRawReceipts",
+  "eth_accounts",
+  "eth_blobBaseFee",
+  "eth_blockNumber",
+  "eth_call",
+  "eth_chainId",
+  "eth_coinbase",
+  "eth_createAccessList",
+  "eth_estimateGas",
+  "eth_feeHistory",
+  "eth_gasPrice",
+  "eth_getBalance",
+  "eth_getBlockReceipts",
+  "eth_getBlockTransactionCountByNumber",
+  "eth_getCode",
+  "eth_getLogs",
+  "eth_getProof",
+  "eth_getTransactionCount",
+  "eth_getUncleCountByBlockNumber",
+  "eth_maxPriorityFeePerGas",
+  "eth_newBlockFilter",
+  "eth_newFilter",
+  "eth_newPendingTransactionFilter",
+  "eth_sendRawTransaction",
+  "eth_sendTransaction",
+  "eth_sign",
+  "eth_signTransaction",
+  "eth_syncing"
+ ],
+ "zig_parse_errors": {
+  "expected ',' after field": 34
+ },
+ "methods_with_non_identifier_params": 34,
+ "committed_generated_files": 204,
+ "regenerated_identical": 204,
+ "commits_per_month": {
+  "2025-10": 43,
+  "2026-12": 2
+ },
+ "spec_added": [
+  "debug_getRawBlockAccessList",
+  "debug_traceBlockByHash",
+  "debug_traceBlockByNumber",
+  "debug_traceCall",
+  "debug_traceTransaction",
+  "engine_forkchoiceUpdatedV4",
+  "engine_forkchoiceUpdatedV5",
+  "engine_getBlobsV3",
+  "engine_getBlobsV4",
+  "engine_getInclusionListV1",
+  "engine_getPayloadBodiesByHashV2",
+  "engine_getPayloadBodiesByRangeV2",
+  "engine_newPayloadV6",
+  "eth_baseFee",
+  "eth_capabilities",
+  "eth_config",
+  "eth_fillTransaction",
+  "eth_getBlockAccessList",
+  "eth_getHeaderByHash",
+  "eth_getHeaderByNumber",
+  "eth_getStorageValues",
+  "eth_subscribe",
+  "eth_unsubscribe",
+  "net_listening",
+  "net_peerCount",
+  "net_version",
+  "testing_buildBlockV1",
+  "testing_commitBlockV1",
+  "txpool_content",
+  "txpool_contentFrom",
+  "txpool_status"
+ ],
+ "spec_removed": [
+  "eth_getUncleCountByBlockHash",
+  "eth_getUncleCountByBlockNumber"
+ ],
+ "spec_method_series": [
+  [
+   "2025-10-14",
+   65
+  ],
+  [
+   "2025-11-01",
+   65
+  ],
+  [
+   "2025-12-01",
+   65
+  ],
+  [
+   "2026-01-01",
+   65
+  ],
+  [
+   "2026-02-01",
+   68
+  ],
+  [
+   "2026-03-01",
+   70
+  ],
+  [
+   "2026-04-01",
+   71
+  ],
+  [
+   "2026-05-01",
+   76
+  ],
+  [
+   "2026-06-01",
+   77
+  ],
+  [
+   "2026-07-01",
+   82
+  ],
+  [
+   "2026-08-01",
+   83
+  ],
+  [
+   "2026-09-01",
+   91
+  ],
+  [
+   "2026-10-01",
+   91
+  ],
+  [
+   "2026-11-01",
+   93
+  ],
+  [
+   "2026-12-01",
+   94
+  ],
+  [
+   "2026-12-15",
+   94
+  ]
+ ]
+}
